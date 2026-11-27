@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { TimeTheme, ScenicSlide } from '../types';
 import { nichinanDaytimeSlides } from '../data/initialData';
-import { Language, SPOT_TRANSLATIONS } from '../i18n/translations';
+import { Language, UI_TRANSLATIONS, getSpotTranslation } from '../i18n/translations';
 import {
   Sun,
   Sunset,
@@ -112,9 +112,10 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
   };
 
   const currentSlide: ScenicSlide = slides[currentSlideIndex] || slides[0];
+  const t = UI_TRANSLATIONS[currentLanguage] || UI_TRANSLATIONS.ja;
   const slideTrans =
     currentLanguage !== 'ja' && currentSlide
-      ? SPOT_TRANSLATIONS[currentSlide.spotId]?.[currentLanguage]
+      ? getSpotTranslation(currentSlide.spotId, currentLanguage)
       : null;
   const slideTitle = slideTrans?.name || currentSlide?.title || '';
   const slideArea = slideTrans?.area || currentSlide?.area || '';
@@ -309,7 +310,7 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
                     className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white text-xs font-bold shadow-lg hover:shadow-xl transition-all hover:scale-105 active:scale-95 cursor-pointer"
                   >
                     <CalendarCheck className="w-3.5 h-3.5" />
-                    <span>{currentLanguage === 'en' ? 'Book in Advance' : currentLanguage === 'zh' ? '前往预约' : '事前予約へ進む'}</span>
+                    <span>{t.bookTicket}</span>
                   </button>
                 ) : null}
 
@@ -319,7 +320,7 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
                     onClick={() => onSelectSpot(currentSlide.spotId)}
                     className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/20 hover:bg-white/30 text-white text-xs font-bold backdrop-blur-md border border-white/30 transition-all hover:scale-105 active:scale-95 shadow-md cursor-pointer"
                   >
-                    <span>{currentLanguage === 'en' ? 'Spot Details' : currentLanguage === 'zh' ? '查看详情' : 'スポット詳細へ'}</span>
+                    <span>{currentLanguage === 'ja' ? 'スポット詳細へ' : t.showSpotDetails}</span>
                   </button>
                 )}
               </div>

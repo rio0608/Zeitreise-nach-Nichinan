@@ -15,7 +15,7 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { QrScannerModal } from './components/QrScannerModal';
 import { HelpGuideModal } from './components/HelpGuideModal';
 import { CoursePlanView } from './components/CoursePlanView';
-import { Language } from './i18n/translations';
+import { Language, isSupportedLanguage } from './i18n/translations';
 import { Palmtree, MapPin, HelpCircle } from 'lucide-react';
 import nichinanMascotIcon from './assets/images/nichinan_yuruchara_icon_1794187068875.jpg';
 
@@ -26,7 +26,7 @@ export default function App() {
   const [currentLanguage, setCurrentLanguage] = useState<Language>(() => {
     try {
       const saved = localStorage.getItem('nichinan_lang');
-      if (saved === 'en' || saved === 'zh' || saved === 'ja') return saved;
+      if (isSupportedLanguage(saved)) return saved;
     } catch {}
     return 'ja';
   });

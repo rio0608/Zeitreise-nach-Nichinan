@@ -1,4 +1,18 @@
-export type Language = 'ja' | 'en' | 'zh';
+import {
+  SUPPORTED_LANGUAGES,
+  EXTRA_UI_TRANSLATIONS,
+  EXTRA_SPOT_TRANSLATIONS,
+  LanguageOption,
+} from './extraLanguages';
+
+export type Language = 'ja' | 'en' | 'zh' | (string & {});
+export { SUPPORTED_LANGUAGES };
+export type { LanguageOption };
+
+export function isSupportedLanguage(code: string | null | undefined): code is Language {
+  if (!code) return false;
+  return SUPPORTED_LANGUAGES.some((l) => l.code === code);
+}
 
 export interface SpotTranslation {
   name: string;
@@ -401,7 +415,7 @@ export const SPOT_TRANSLATIONS: Record<string, Record<'en' | 'zh', SpotTranslati
 };
 
 // UI Translations dictionary
-export const UI_TRANSLATIONS: Record<Language, Record<string, string>> = {
+export const UI_TRANSLATIONS: Record<string, Record<string, string>> = {
   ja: {
     // Brand
     brandTitle: 'ときめぐり日南',
@@ -511,6 +525,9 @@ export const UI_TRANSLATIONS: Record<Language, Record<string, string>> = {
     hideSpotDetails: '詳細を閉じる',
     // Language
     langLabel: '言語 / Language:',
+    langMoreBtn: '他言語',
+    langSearchPlaceholder: '言語を検索 (例: 韓国語, French, ไทย)',
+    langNotFound: '該当する言語が見つかりません',
     // Weather
     weatherTitle: '現地リアルタイム気象',
     weatherAdviceTitle: '観光計画アドバイス',
@@ -632,6 +649,9 @@ export const UI_TRANSLATIONS: Record<Language, Record<string, string>> = {
     showSpotDetails: 'Highlights, Weather & Crowd Details',
     hideSpotDetails: 'Hide Details',
     langLabel: 'Language:',
+    langMoreBtn: 'More',
+    langSearchPlaceholder: 'Search language (e.g. Korean, Français...)',
+    langNotFound: 'No matching language found',
     weatherTitle: 'Local Spot Weather',
     weatherAdviceTitle: 'Tour Planning Advice',
     weatherTemp: 'Temp',
@@ -751,6 +771,9 @@ export const UI_TRANSLATIONS: Record<Language, Record<string, string>> = {
     showSpotDetails: '查看详细看点・天气・客流详情',
     hideSpotDetails: '收起详情',
     langLabel: '语言 / Language:',
+    langMoreBtn: '其他语言',
+    langSearchPlaceholder: '搜索语言（如：韩语、日语、French）',
+    langNotFound: '未找到匹配的语言',
     weatherTitle: '景点实时天气',
     weatherAdviceTitle: '出行规划建议',
     weatherTemp: '气温',
@@ -771,15 +794,40 @@ export const UI_TRANSLATIONS: Record<Language, Record<string, string>> = {
     noFavoritesFound: '暂无收藏的观光景点。',
     noFavoritesHint: '点击景点卡片上的爱心按钮（♡）即可将其加入收藏夹！',
   },
+  ...EXTRA_UI_TRANSLATIONS,
 };
+
+// Helper to get translated fields for a spot ID in any supported language
+export function getSpotTranslation(
+  spotId: string,
+  lang: Language | string = 'ja'
+): Partial<SpotTranslation> | null {
+  if (!spotId || lang === 'ja') return null;
+
+  if (lang === 'en' || lang === 'zh') {
+    return SPOT_TRANSLATIONS[spotId]?.[lang] || null;
+  }
+
+  const enBase = SPOT_TRANSLATIONS[spotId]?.en;
+  const extra = EXTRA_SPOT_TRANSLATIONS[spotId]?.[lang];
+  if (extra) {
+    return {
+      ...(enBase || {}),
+      ...extra,
+    };
+  }
+
+  // Default non-Japanese fallback uses English spot details
+  return enBase || null;
+}
 
 // Helper function to return a translated spot
 export function getLocalizedSpot(spot: any, lang: Language | string = 'ja') {
-  if (!spot || (lang !== 'en' && lang !== 'zh')) {
+  if (!spot || lang === 'ja') {
     return spot;
   }
 
-  const trans = SPOT_TRANSLATIONS[spot.id]?.[lang as 'en' | 'zh'];
+  const trans = getSpotTranslation(spot.id, lang);
   if (!trans) {
     return spot;
   }

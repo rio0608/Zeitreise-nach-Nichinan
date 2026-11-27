@@ -1,7 +1,20 @@
-import React from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { TimeTheme } from '../types';
-import { Language, UI_TRANSLATIONS } from '../i18n/translations';
-import { Sun, Sunset, Moon, ShieldCheck, Ticket, Palmtree, Sparkles, Compass, Languages, Globe } from 'lucide-react';
+import { Language, UI_TRANSLATIONS, SUPPORTED_LANGUAGES } from '../i18n/translations';
+import {
+  Sun,
+  Sunset,
+  Moon,
+  ShieldCheck,
+  Ticket,
+  Sparkles,
+  Compass,
+  Globe,
+  Search,
+  ChevronDown,
+  Check,
+  X,
+} from 'lucide-react';
 import nichinanMascotIcon from '../assets/images/nichinan_yuruchara_icon_1794187068875.jpg';
 
 interface HeaderProps {
@@ -33,6 +46,55 @@ export const Header: React.FC<HeaderProps> = ({
   onSetLanguage,
 }) => {
   const t = UI_TRANSLATIONS[currentLanguage] || UI_TRANSLATIONS.ja;
+  const [isLangMenuOpen, setIsLangMenuOpen] = useState<boolean>(false);
+  const [langSearchQuery, setLangSearchQuery] = useState<string>('');
+  const langMenuRef = useRef<HTMLDivElement>(null);
+  const langInputRef = useRef<HTMLInputElement>(null);
+
+  const isPrimaryLang =
+    currentLanguage === 'ja' || currentLanguage === 'en' || currentLanguage === 'zh';
+  const activeExtraLang = !isPrimaryLang
+    ? SUPPORTED_LANGUAGES.find((l) => l.code === currentLanguage)
+    : null;
+
+  // Filter languages by search query (matches native name, Japanese name, English name, code, keywords)
+  const filteredLanguages = SUPPORTED_LANGUAGES.filter((lang) => {
+    const q = langSearchQuery.trim().toLowerCase();
+    if (!q) return !lang.isPrimaryButton;
+    return (
+      lang.nativeName.toLowerCase().includes(q) ||
+      lang.japaneseName.toLowerCase().includes(q) ||
+      lang.englishName.toLowerCase().includes(q) ||
+      lang.code.toLowerCase().includes(q) ||
+      lang.keywords.some((kw) => kw.toLowerCase().includes(q))
+    );
+  });
+
+  // Close dropdown when clicking outside or pressing Escape
+  useEffect(() => {
+    if (!isLangMenuOpen) return;
+
+    const handleClickOutside = (e: MouseEvent) => {
+      if (langMenuRef.current && !langMenuRef.current.contains(e.target as Node)) {
+        setIsLangMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsLangMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    setTimeout(() => langInputRef.current?.focus(), 20);
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isLangMenuOpen]);
+
   return (
     <header
       id="app-header"
@@ -70,49 +132,181 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Right Action buttons */}
           <div className="flex items-center gap-1.5 sm:gap-2">
-            {/* Language Switcher Segmented Control */}
-            <div
-              className="flex items-center gap-0.5 bg-white/90 backdrop-blur-xs p-1 rounded-full border border-amber-200 text-xs shadow-2xs"
-              role="group"
-              aria-label={t.langLabel}
-            >
-              <Globe className="w-3.5 h-3.5 text-orange-500 ml-1 mr-0.5 shrink-0 hidden sm:inline" />
-              <button
-                type="button"
-                onClick={() => onSetLanguage('ja')}
-                className={`px-2 py-0.5 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
-                  currentLanguage === 'ja'
-                    ? 'bg-orange-500 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-amber-50'
-                }`}
-                title="日本語に切り替え"
+            {/* Language Switcher: Quick Buttons (ja/en/zh) + Searchable Other Languages */}
+            <div ref={langMenuRef} className="relative">
+              <div
+                className="flex items-center gap-0.5 bg-white/90 backdrop-blur-xs p-1 rounded-full border border-amber-200 text-xs shadow-2xs"
+                role="group"
+                aria-label={t.langLabel}
               >
-                日
-              </button>
-              <button
-                type="button"
-                onClick={() => onSetLanguage('en')}
-                className={`px-2 py-0.5 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
-                  currentLanguage === 'en'
-                    ? 'bg-orange-500 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-amber-50'
-                }`}
-                title="Switch to English"
-              >
-                EN
-              </button>
-              <button
-                type="button"
-                onClick={() => onSetLanguage('zh')}
-                className={`px-2 py-0.5 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
-                  currentLanguage === 'zh'
-                    ? 'bg-orange-500 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-amber-50'
-                }`}
-                title="切换为中文"
-              >
-                中文
-              </button>
+                <Globe className="w-3.5 h-3.5 text-orange-500 ml-1 mr-0.5 shrink-0 hidden sm:inline" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSetLanguage('ja');
+                    setIsLangMenuOpen(false);
+                  }}
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap ${
+                    currentLanguage === 'ja'
+                      ? 'bg-orange-500 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-amber-50'
+                  }`}
+                  title="日本語に切り替え"
+                >
+                  日
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSetLanguage('en');
+                    setIsLangMenuOpen(false);
+                  }}
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap ${
+                    currentLanguage === 'en'
+                      ? 'bg-orange-500 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-amber-50'
+                  }`}
+                  title="Switch to English"
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSetLanguage('zh');
+                    setIsLangMenuOpen(false);
+                  }}
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap ${
+                    currentLanguage === 'zh'
+                      ? 'bg-orange-500 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-amber-50'
+                  }`}
+                  title="切换为中文"
+                >
+                  中文
+                </button>
+
+                {/* Divider */}
+                <span className="h-3.5 w-px bg-amber-200 mx-0.5" aria-hidden="true" />
+
+                {/* Search Other Languages Button */}
+                <button
+                  id="btn-lang-search"
+                  type="button"
+                  onClick={() => setIsLangMenuOpen((prev) => !prev)}
+                  aria-expanded={isLangMenuOpen}
+                  aria-haspopup="listbox"
+                  className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap ${
+                    activeExtraLang
+                      ? 'bg-orange-500 text-white shadow-xs'
+                      : isLangMenuOpen
+                      ? 'bg-amber-100 text-amber-950'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-amber-50'
+                  }`}
+                  title={t.langMoreBtn || '他言語を検索'}
+                >
+                  {activeExtraLang ? (
+                    <>
+                      <span>{activeExtraLang.flag}</span>
+                      <span className="max-w-[68px] truncate">{activeExtraLang.shortLabel}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Search className="w-3 h-3 shrink-0" />
+                      <span className="hidden sm:inline">{t.langMoreBtn || '他言語'}</span>
+                    </>
+                  )}
+                  <ChevronDown
+                    className={`w-3 h-3 shrink-0 transition-transform ${
+                      isLangMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Searchable Language Dropdown Popover */}
+              {isLangMenuOpen && (
+                <div
+                  className="absolute right-0 mt-2 w-72 sm:w-80 rounded-2xl bg-white border border-amber-200 shadow-2xl z-50 overflow-hidden text-slate-900"
+                  role="dialog"
+                  aria-label="言語検索メニュー"
+                >
+                  {/* Search Input Header */}
+                  <div className="p-2.5 bg-amber-50/80 border-b border-amber-200/80">
+                    <div className="relative flex items-center">
+                      <Search className="w-3.5 h-3.5 text-orange-500 absolute left-2.5 pointer-events-none" />
+                      <input
+                        ref={langInputRef}
+                        id="input-lang-search"
+                        type="text"
+                        value={langSearchQuery}
+                        onChange={(e) => setLangSearchQuery(e.target.value)}
+                        placeholder={t.langSearchPlaceholder || '言語を検索 (例: 韓国語, French...)'}
+                        className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-white border border-amber-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-400"
+                      />
+                      {langSearchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLangSearchQuery('');
+                            langInputRef.current?.focus();
+                          }}
+                          className="absolute right-2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                          aria-label="検索をクリア"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Filtered Language Options List */}
+                  <div className="max-h-64 overflow-y-auto p-1.5 space-y-0.5" role="listbox">
+                    {filteredLanguages.length > 0 ? (
+                      filteredLanguages.map((lang) => {
+                        const isSelected = currentLanguage === lang.code;
+                        return (
+                          <button
+                            key={lang.code}
+                            type="button"
+                            role="option"
+                            aria-selected={isSelected}
+                            onClick={() => {
+                              onSetLanguage(lang.code);
+                              setIsLangMenuOpen(false);
+                              setLangSearchQuery('');
+                            }}
+                            className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-amber-100 text-amber-950 font-bold'
+                                : 'hover:bg-slate-50 text-slate-800'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className="text-base leading-none shrink-0">{lang.flag}</span>
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold text-slate-900 truncate">
+                                  {lang.nativeName}
+                                </div>
+                                <div className="text-[10px] text-slate-500 truncate">
+                                  {lang.japaneseName} · {lang.englishName}
+                                </div>
+                              </div>
+                            </div>
+                            {isSelected && (
+                              <Check className="w-4 h-4 text-orange-600 shrink-0" />
+                            )}
+                          </button>
+                        );
+                      })
+                    ) : (
+                      <div className="py-6 px-4 text-center text-xs text-slate-500">
+                        {t.langNotFound || '該当する言語が見つかりません'}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Model Course Suggestion button */}

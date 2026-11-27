@@ -40,81 +40,74 @@ export function interpretWeatherCode(
   code: number,
   lang: Language | string = 'ja'
 ): { text: string; category: SpotWeatherData['weatherCategory'] } {
-  // WMO Code Table:
-  // 0: Clear sky
-  // 1, 2, 3: Mainly clear, partly cloudy, and overcast
-  // 45, 48: Fog and depositing rime fog
-  // 51, 53, 55: Drizzle
-  // 61, 63, 65: Rain
-  // 66, 67: Freezing rain
-  // 71, 73, 75: Snow fall
-  // 80, 81, 82: Rain showers
-  // 95, 96, 99: Thunderstorm
+  const isJa = lang === 'ja';
+  const isZh = lang === 'zh' || lang === 'zh-TW';
+  const isKo = lang === 'ko';
 
   switch (code) {
     case 0:
       return {
-        text: lang === 'en' ? 'Clear Sky' : lang === 'zh' ? '晴朗无云' : '快晴',
+        text: isJa ? '快晴' : isZh ? (lang === 'zh-TW' ? '晴朗無雲' : '晴朗无云') : isKo ? '맑음' : 'Clear Sky',
         category: 'clear',
       };
     case 1:
       return {
-        text: lang === 'en' ? 'Mainly Sunny' : lang === 'zh' ? '大部晴天' : 'おおむね晴れ',
+        text: isJa ? 'おおむね晴れ' : isZh ? '大部晴天' : isKo ? '대체로 맑음' : 'Mainly Sunny',
         category: 'clear',
       };
     case 2:
       return {
-        text: lang === 'en' ? 'Partly Cloudy' : lang === 'zh' ? '多云' : '晴れ時々くもり',
+        text: isJa ? '晴れ時々くもり' : isZh ? (lang === 'zh-TW' ? '多雲時晴' : '多云') : isKo ? '구름 조금' : 'Partly Cloudy',
         category: 'partly_cloudy',
       };
     case 3:
       return {
-        text: lang === 'en' ? 'Overcast' : lang === 'zh' ? '阴天' : 'くもり',
+        text: isJa ? 'くもり' : isZh ? (lang === 'zh-TW' ? '陰天' : '阴天') : isKo ? '흐림' : 'Overcast',
         category: 'cloudy',
       };
     case 45:
     case 48:
       return {
-        text: lang === 'en' ? 'Foggy / Mist' : lang === 'zh' ? '有雾' : '霧・もや',
+        text: isJa ? '霧・もや' : isZh ? (lang === 'zh-TW' ? '有霧' : '有雾') : isKo ? '안개' : 'Foggy / Mist',
         category: 'fog',
       };
     case 51:
     case 53:
     case 55:
       return {
-        text: lang === 'en' ? 'Light Drizzle' : lang === 'zh' ? '小毛毛雨' : '霧雨・小雨',
+        text: isJa ? '霧雨・小雨' : isZh ? (lang === 'zh-TW' ? '小毛毛雨' : '小毛毛雨') : isKo ? '이슬비' : 'Light Drizzle',
         category: 'rain',
       };
     case 61:
     case 63:
     case 65:
       return {
-        text: lang === 'en' ? 'Rain' : lang === 'zh' ? '降雨' : '雨',
+        text: isJa ? '雨' : isZh ? '降雨' : isKo ? '비' : 'Rain',
         category: 'rain',
       };
     case 80:
     case 81:
     case 82:
       return {
-        text: lang === 'en' ? 'Rain Showers' : lang === 'zh' ? '阵雨' : 'にわか雨',
+        text: isJa ? 'にわか雨' : isZh ? (lang === 'zh-TW' ? '陣雨' : '阵雨') : isKo ? '소나기' : 'Rain Showers',
         category: 'rain',
       };
     case 95:
     case 96:
     case 99:
       return {
-        text: lang === 'en' ? 'Thunderstorm' : lang === 'zh' ? '雷雨' : '雷雨',
+        text: isJa ? '雷雨' : isZh ? '雷雨' : isKo ? '뇌우' : 'Thunderstorm',
         category: 'thunder',
       };
     default:
       if (code < 10) {
         return {
-          text: lang === 'en' ? 'Fine' : lang === 'zh' ? '良好' : '晴れ',
+          text: isJa ? '晴れ' : isZh ? '良好' : isKo ? '맑음' : 'Fine',
           category: 'clear',
         };
       }
       return {
-        text: lang === 'en' ? 'Rainy' : lang === 'zh' ? '下雨' : '雨天',
+        text: isJa ? '雨天' : isZh ? '下雨' : isKo ? '비' : 'Rainy',
         category: 'rain',
       };
   }
@@ -136,13 +129,56 @@ export function generateTourismAdvice(
     spotId === 'spot-nango-onsen' ||
     spotId === 'spot-michi-nango';
 
-  const isIndoorFriendly =
-    spotId === 'spot-aburatsu-bar' ||
-    spotId === 'spot-katsuo-aburi' ||
-    spotId === 'spot-obi-castle' ||
-    spotId === 'spot-horikawa-canal';
+  if (lang === 'ko') {
+    if (precipitationProb >= 50 || weatherCategory === 'rain' || weatherCategory === 'thunder') {
+      return isCoastSpot
+        ? '비 예보가 있습니다. 우도 신궁 돌계단이나 해안 산책로는 미끄러울 수 있으니 우산을 챙기시고 실내 명소 방문도 추천합니다.'
+        : '우산 지참을 권장합니다. 아부라쓰 적벽돌관이나 실내 맛집 코스도 즐기실 수 있습니다.';
+    }
+    if (windSpeedKmH >= 25 && isCoastSpot) {
+      return '해안 지역 바닷바람이 강합니다. 얇은 겉옷을 준비하시고 해상 액티비티는 운항 여부를 확인해 주세요.';
+    }
+    if (weatherCategory === 'clear' || weatherCategory === 'partly_cloudy') {
+      if (spotId === 'spot-stargazing-tour' || spotId === 'spot-nango-onsen') {
+        return '맑은 하늘이 예상됩니다! 일몰 노을과 밤하늘의 별빛 노천 온천을 즐기기에 최고의 날씨입니다.';
+      }
+      return '화창하고 전망이 좋은 여행 날씨입니다! 자외선 차단과 수분 보충을 챙겨 절경을 만끽하세요.';
+    }
+    return '관광하기 좋은 온화한 날씨입니다. 해질녘 이후 바닷바람에 대비해 얇은 겉옷을 챙기세요.';
+  }
 
-  if (lang === 'en') {
+  if (lang === 'zh' || lang === 'zh-TW') {
+    if (precipitationProb >= 50 || weatherCategory === 'rain' || weatherCategory === 'thunder') {
+      if (isCoastSpot) {
+        return lang === 'zh-TW'
+          ? '降雨機率較高，海岸步道與鵜戶神宮石階較滑，請攜帶雨具並留意腳下，推薦搭配飫肥城下町室內體驗。'
+          : '降雨概率较高，海岸步道与鹈户神宫石阶较滑，请携带雨具并留意脚下，推荐搭配饫肥城下町室内体验。';
+      }
+      return lang === 'zh-TW'
+        ? '建議攜帶雨具。推薦遊覽油津紅磚館及室內特色鰹魚美食料理店。'
+        : '建议携带雨具。推荐游览油津赤炼瓦馆及室内特色鲣鱼美食料理店。';
+    }
+    if (windSpeedKmH >= 25 && isCoastSpot) {
+      return lang === 'zh-TW'
+        ? '日南海岸海風較強，建議備一件防風外套。海上獨木舟等水上活動請提前確認天氣。'
+        : '日南海岸海风较强，建议备一件防风外套。海上皮划艇等水上活动请提前确认天气。';
+    }
+    if (weatherCategory === 'clear' || weatherCategory === 'partly_cloudy') {
+      if (spotId === 'spot-stargazing-tour' || spotId === 'spot-nango-onsen') {
+        return lang === 'zh-TW'
+          ? '晴朗少雲，黃昏落日與夜間海邊星空觀賞條件極佳！'
+          : '晴朗少云，黄昏落日与夜间海边星空观赏条件极佳！';
+      }
+      return lang === 'zh-TW'
+        ? '視野極佳的絕景天氣！非常適合拍攝摩艾像與蔚藍太平洋，請注意防曬補水。'
+        : '视野极佳的绝景天气！非常适合拍摄莫埃像与蔚蓝太平洋，请注意防晒补水。';
+    }
+    return lang === 'zh-TW'
+      ? '天氣平穩，適宜漫步觀光。傍晚前後海風漸涼，建議攜帶薄外套。'
+      : '天气平稳，适宜漫步观光。傍晚前后海风渐凉，建议携带薄外套。';
+  }
+
+  if (lang !== 'ja') {
     if (precipitationProb >= 50 || weatherCategory === 'rain' || weatherCategory === 'thunder') {
       if (isCoastSpot) {
         return 'Rain expected. Steps at Udo Shrine & Sun Messe may be slippery. Consider carrying an umbrella or visiting Obi castle cafes.';
@@ -159,25 +195,6 @@ export function generateTourismAdvice(
       return 'Great weather for panoramic ocean views & photo shoots! Sun protection and hydration recommended.';
     }
     return 'Comfortable weather for sightseeing. Check evening temperatures if staying until sunset.';
-  }
-
-  if (lang === 'zh') {
-    if (precipitationProb >= 50 || weatherCategory === 'rain' || weatherCategory === 'thunder') {
-      if (isCoastSpot) {
-        return '降雨概率较高，海岸步道与鹈户神宫石阶较滑，请携带雨具并留意脚下，推荐搭配饫肥城下町室内体验。';
-      }
-      return '建议携带雨具。推荐游览油津赤炼瓦馆及室内特色鲣鱼美食料理店。';
-    }
-    if (windSpeedKmH >= 25 && isCoastSpot) {
-      return '日南海岸海风较强，建议备一件防风外套。海上皮划艇等水上活动请提前确认天气。';
-    }
-    if (weatherCategory === 'clear' || weatherCategory === 'partly_cloudy') {
-      if (spotId === 'spot-stargazing-tour' || spotId === 'spot-nango-onsen') {
-        return '晴朗少云，黄昏落日与夜间海边星空观赏条件极佳！';
-      }
-      return '视野极佳的绝景天气！非常适合拍摄莫埃像与蔚蓝太平洋，请注意防晒补水。';
-    }
-    return '天气平稳，适宜漫步观光。傍晚前后海风渐凉，建议携带薄外套。';
   }
 
   // Japanese (default)
