@@ -9,8 +9,6 @@ import {
   Compass,
   ChevronLeft,
   ChevronRight,
-  Play,
-  Pause,
   MapPin,
   CalendarCheck,
   Camera,
@@ -52,7 +50,6 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
   }, [allSlides, slideCategoryFilter]);
 
   const [currentSlideIndex, setCurrentSlideIndex] = useState<number>(0);
-  const [isAutoPlay, setIsAutoPlay] = useState<boolean>(true);
   const [isHovered, setIsHovered] = useState<boolean>(false);
 
   // Reset slide index when category filter changes
@@ -62,14 +59,14 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
 
   // Auto-play interval timer
   useEffect(() => {
-    if (!isAutoPlay || isHovered) return;
+    if (isHovered) return;
 
     const timer = setInterval(() => {
       setCurrentSlideIndex((prev) => (prev + 1) % slides.length);
     }, 5000);
 
     return () => clearInterval(timer);
-  }, [isAutoPlay, isHovered, slides.length]);
+  }, [isHovered, slides.length]);
 
   // Navigation handlers
   const handlePrevSlide = useCallback(() => {
@@ -238,19 +235,6 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
               </div>
             </div>
 
-            {/* Auto-play controls */}
-            <div className="flex items-center gap-1.5 shrink-0">
-              {/* Play/Pause Button */}
-              <button
-                type="button"
-                onClick={() => setIsAutoPlay(!isAutoPlay)}
-                className="p-2 rounded-full bg-slate-900/70 hover:bg-slate-900/90 text-white/90 hover:text-white backdrop-blur-md border border-white/20 text-xs transition-colors shadow-md cursor-pointer"
-                title={isAutoPlay ? '自動スライド一時停止' : '自動スライド再開'}
-                aria-label={isAutoPlay ? 'スライドショーを一時停止' : 'スライドショーを再生'}
-              >
-                {isAutoPlay ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-current" />}
-              </button>
-            </div>
           </div>
 
           {/* Left / Right Navigation Arrow Buttons */}
@@ -376,7 +360,6 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
                   type="button"
                   onClick={() => {
                     setCurrentSlideIndex(idx);
-                    setIsAutoPlay(false);
                   }}
                   className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border transition-all text-left shrink-0 cursor-pointer ${
                     isSelected

@@ -31,6 +31,7 @@ export interface NichinanSpot {
   reservationPriceAdult?: number;
   reservationPriceChild?: number;
   reservationOptions?: string[]; // e.g. ["カート利用付き", "お食事付き"]
+  reservationOptionPrices?: number[]; // e.g. [0, 800, 400]
   daytimeHighlight: string; // 昼の見どころ
   nighttimeHighlight: string; // 夜の見どころ・ライトアップ
   description: string;

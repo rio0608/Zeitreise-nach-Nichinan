@@ -149,7 +149,7 @@ export const SPOT_TRANSLATIONS: Record<string, Record<'en' | 'zh', SpotTranslati
       tags: ['Clear SUP', 'Sea Kayaking', 'Crystal Waters', 'Instructor Included'],
       reservationOptions: [
         'Daytime Clear SUP & Snorkeling Tour',
-        'Sunset Dusk Sea Kayaking Tour',
+        'Sunset Dusk Sea Kayaking Tour (+¥500)',
         'Free Waterproof Phone Case & Photo Data Included',
       ],
     },
@@ -167,7 +167,7 @@ export const SPOT_TRANSLATIONS: Record<string, Record<'en' | 'zh', SpotTranslati
       tags: ['透明SUP', '海景皮划艇', '极高透明度', '含专业教练'],
       reservationOptions: [
         '白天透明SUP＆浮潜体验',
-        '日落黄昏皮划艇之旅',
+        '日落黄昏皮划艇之旅（+500日元）',
         '免费赠送防水手机袋与高清航拍照片',
       ],
     },
@@ -188,8 +188,8 @@ export const SPOT_TRANSLATIONS: Record<string, Record<'en' | 'zh', SpotTranslati
       tags: ['Red Brick Illumination', 'Local Craft Beer', 'Harbor Terrace', 'Night Cafe'],
       reservationOptions: [
         'Terrace Table Guaranteed + Nichinan Craft Beer Tasting Flight',
-        'Local Fresh Fish Carpaccio & Bar Course',
-        'Non-alcoholic Miyazaki Citrus Cocktail Set',
+        'Local Fresh Fish Carpaccio & Bar Course (+¥800)',
+        'Non-alcoholic Miyazaki Citrus Cocktail Set (-¥300)',
       ],
     },
     zh: {
@@ -207,8 +207,8 @@ export const SPOT_TRANSLATIONS: Record<string, Record<'en' | 'zh', SpotTranslati
       tags: ['红砖仓库夜景', '日南精酿啤酒', '海港露台座', '夜间咖啡馆'],
       reservationOptions: [
         '露台指定席＋日南精酿啤酒试饮品鉴套装',
-        '当地鲜鱼薄片卡尔帕乔＆特色酒吧套餐',
-        '无酒精宫崎柑橘特调鸡尾酒套装',
+        '当地鲜鱼薄片卡尔帕乔＆特色酒吧套餐（+800日元）',
+        '无酒精宫崎柑橘特调鸡尾酒套装（-300日元）',
       ],
     },
   },
@@ -308,7 +308,7 @@ export const SPOT_TRANSLATIONS: Record<string, Record<'en' | 'zh', SpotTranslati
       reservationOptions: [
         'Starry Sky Guide + High-Powered Binoculars Rental',
         'Commemorative Starry Night Photo Service (+¥1,000)',
-        'Hot Nichinan Blend Coffee or Tea Included',
+        'Hot Nichinan Blend Coffee or Tea Included (+¥300)',
       ],
     },
     zh: {
@@ -326,7 +326,7 @@ export const SPOT_TRANSLATIONS: Record<string, Record<'en' | 'zh', SpotTranslati
       reservationOptions: [
         '星空向导解说＋高倍望远镜租借',
         '专业星空纪念合影拍摄服务（+1,000日元）',
-        '含热日南特调咖啡或温热煎茶',
+        '含热日南特调咖啡或温热煎茶（+300日元）',
       ],
     },
   },

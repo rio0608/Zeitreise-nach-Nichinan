@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Reservation, SlotCategory, NichinanSpot } from '../types';
 import { storageService } from '../services/storageService';
 import {
@@ -41,6 +41,10 @@ export const BookingView: React.FC<BookingViewProps> = ({
   // Stepper state: 1: スポット・日時, 2: 人数・オプション, 3: 確認・決済
   const [step, setStep] = useState<number>(1);
 
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [step]);
+
   // Form states
   const todayStr = new Date().toISOString().split('T')[0];
   const [selectedSpotId, setSelectedSpotId] = useState<string>(
@@ -55,9 +59,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
 
   const [adultCount, setAdultCount] = useState<number>(2);
   const [childCount, setChildCount] = useState<number>(0);
-  const [selectedOption, setSelectedOption] = useState<string>(
-    currentSpot?.reservationOptions?.[0] || '基本プラン'
-  );
+  const [selectedOptionIndex, setSelectedOptionIndex] = useState<number>(0);
 
   const [customerName, setCustomerName] = useState<string>('日南 太郎');
   const [phone, setPhone] = useState<string>('090-1234-5678');
@@ -65,19 +67,49 @@ export const BookingView: React.FC<BookingViewProps> = ({
 
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
 
-  // When changing spot, adapt options
+  // When changing spot, reset selected option index
   const handleSpotChange = (spotId: string) => {
     setSelectedSpotId(spotId);
-    const s = bookableSpots.find((item) => item.id === spotId);
-    if (s?.reservationOptions && s.reservationOptions.length > 0) {
-      setSelectedOption(s.reservationOptions[0]);
-    }
+    setSelectedOptionIndex(0);
   };
+
+  // Resolve option price difference cleanly (using structured prices or fallback regex)
+  const getOptionPrice = (spot: NichinanSpot | undefined, idx: number, optText?: string): number => {
+    const structured = spot?.reservationOptionPrices?.[idx];
+    if (typeof structured === 'number' && !Number.isNaN(structured)) {
+      return structured;
+    }
+    if (optText) {
+      const match = optText.match(/[（(]\s*([+-])\s*[¥￥]?([\d,]+)\s*(?:円|日元|JPY)?\s*[)）]/i);
+      if (match) {
+        const num = parseInt(match[2].replace(/,/g, ''), 10);
+        if (!Number.isNaN(num)) {
+          return match[1] === '-' ? -num : num;
+        }
+      }
+    }
+    return 0;
+  };
+
+  const formatOptionDelta = (delta: number): string => {
+    if (delta > 0) return `+¥${delta.toLocaleString()}`;
+    if (delta < 0) return `-¥${Math.abs(delta).toLocaleString()}`;
+    return '基本料金';
+  };
+
+  const safeOptionIndex =
+    currentSpot?.reservationOptions && selectedOptionIndex < currentSpot.reservationOptions.length
+      ? selectedOptionIndex
+      : 0;
+  const selectedOption =
+    currentSpot?.reservationOptions?.[safeOptionIndex] || '基本プラン';
+  const optionPrice = getOptionPrice(currentSpot, safeOptionIndex, selectedOption);
 
   // Pricing rules
   const pricePerAdult = currentSpot?.reservationPriceAdult || 1000;
   const pricePerChild = currentSpot?.reservationPriceChild || 500;
-  const totalAmount = adultCount * pricePerAdult + childCount * pricePerChild;
+  const baseAmount = adultCount * pricePerAdult + childCount * pricePerChild;
+  const totalAmount = Math.max(0, baseAmount + optionPrice);
 
   // Time slot presets according to category
   const timeSlotOptions = {
@@ -460,37 +492,83 @@ export const BookingView: React.FC<BookingViewProps> = ({
               </label>
 
               <div className="space-y-1.5">
-                {currentSpot.reservationOptions.map((opt, idx) => (
-                  <label
-                    key={idx}
-                    className={`flex items-center gap-2.5 p-3 rounded-xl border cursor-pointer transition-all ${
-                      selectedOption === opt
-                        ? 'border-amber-400 bg-amber-50/70 ring-1 ring-amber-400 text-slate-900 font-bold'
-                        : 'border-slate-200 hover:border-slate-300 text-slate-700'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="spotOption"
-                      checked={selectedOption === opt}
-                      onChange={() => setSelectedOption(opt)}
-                      className="text-amber-600 focus:ring-amber-500"
-                    />
-                    <span className="text-xs">{opt}</span>
-                  </label>
-                ))}
+                {currentSpot.reservationOptions.map((opt, idx) => {
+                  const delta = getOptionPrice(currentSpot, idx, opt);
+                  const isSelected = safeOptionIndex === idx;
+                  return (
+                    <label
+                      key={idx}
+                      className={`flex items-center justify-between gap-2.5 p-3 rounded-xl border cursor-pointer transition-all ${
+                        isSelected
+                          ? 'border-amber-400 bg-amber-50/70 ring-1 ring-amber-400 text-slate-900 font-bold'
+                          : 'border-slate-200 hover:border-slate-300 text-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <input
+                          type="radio"
+                          name="spotOption"
+                          checked={isSelected}
+                          onChange={() => setSelectedOptionIndex(idx)}
+                          className="text-amber-600 focus:ring-amber-500 shrink-0"
+                        />
+                        <span className="text-xs leading-snug">{opt}</span>
+                      </div>
+                      <span
+                        className={`shrink-0 text-[11px] font-extrabold px-2 py-0.5 rounded-md border ${
+                          delta > 0
+                            ? 'bg-amber-100 text-amber-900 border-amber-300'
+                            : delta < 0
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                            : 'bg-slate-100 text-slate-600 border-slate-200'
+                        }`}
+                      >
+                        {formatOptionDelta(delta)}
+                      </span>
+                    </label>
+                  );
+                })}
               </div>
             </div>
           )}
 
           {/* Estimated Total Display */}
-          <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200/80 flex items-center justify-between">
-            <div>
-              <span className="text-xs text-amber-900 font-semibold block">合計金額（税込）</span>
-              <span className="text-[11px] text-slate-500">現地決済またはオンライン決済</span>
+          <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200/80 space-y-2.5">
+            <div className="space-y-1 text-xs border-b border-amber-200/70 pb-2.5">
+              <div className="flex items-center justify-between text-slate-700">
+                <span>
+                  基本料金（大人 {adultCount}名{childCount > 0 ? ` / 小人 ${childCount}名` : ''}）
+                </span>
+                <span className="font-bold">¥{baseAmount.toLocaleString()}</span>
+              </div>
+              <div className="flex items-center justify-between text-slate-700 gap-2">
+                <span className="truncate">オプション（{selectedOption}）</span>
+                <span
+                  className={`font-bold shrink-0 ${
+                    optionPrice > 0
+                      ? 'text-amber-800'
+                      : optionPrice < 0
+                      ? 'text-emerald-700'
+                      : 'text-slate-600'
+                  }`}
+                >
+                  {optionPrice > 0
+                    ? `+¥${optionPrice.toLocaleString()}`
+                    : optionPrice < 0
+                    ? `-¥${Math.abs(optionPrice).toLocaleString()}`
+                    : '¥0'}
+                </span>
+              </div>
             </div>
-            <div className="text-right">
-              <span className="text-2xl font-black text-amber-950">¥{totalAmount.toLocaleString()}</span>
+
+            <div className="flex items-center justify-between">
+              <div>
+                <span className="text-xs text-amber-900 font-bold block">合計金額（税込）</span>
+                <span className="text-[11px] text-slate-500">現地決済またはオンライン決済</span>
+              </div>
+              <div className="text-right">
+                <span className="text-2xl font-black text-amber-950">¥{totalAmount.toLocaleString()}</span>
+              </div>
             </div>
           </div>
 
@@ -544,7 +622,28 @@ export const BookingView: React.FC<BookingViewProps> = ({
               </strong>
 
               <span>選択プラン:</span>
-              <strong className="text-slate-900 text-right truncate pl-2">{selectedOption}</strong>
+              <strong className="text-slate-900 text-right truncate pl-2">
+                {selectedOption}
+                {optionPrice !== 0 && (
+                  <span className={optionPrice > 0 ? ' text-amber-700 ml-1' : ' text-emerald-700 ml-1'}>
+                    ({optionPrice > 0 ? `+¥${optionPrice.toLocaleString()}` : `-¥${Math.abs(optionPrice).toLocaleString()}`})
+                  </span>
+                )}
+              </strong>
+
+              <span>基本料金:</span>
+              <strong className="text-slate-700 text-right">
+                ¥{baseAmount.toLocaleString()}
+              </strong>
+
+              <span>オプション追加料金:</span>
+              <strong className="text-slate-700 text-right">
+                {optionPrice > 0
+                  ? `+¥${optionPrice.toLocaleString()}`
+                  : optionPrice < 0
+                  ? `-¥${Math.abs(optionPrice).toLocaleString()}`
+                  : '¥0'}
+              </strong>
 
               <span>合計料金:</span>
               <strong className="text-amber-800 font-extrabold text-sm text-right">

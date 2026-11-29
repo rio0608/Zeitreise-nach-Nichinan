@@ -43,7 +43,16 @@ export const storageService = {
         const parsed: NichinanSpot[] = JSON.parse(data);
         const merged = parsed.map((item) => {
           const fresh = nichinanSpotsData.find((s) => s.id === item.id);
-          return fresh ? { ...item, imageUrl: fresh.imageUrl || item.imageUrl } : item;
+          return fresh
+            ? {
+                ...item,
+                imageUrl: fresh.imageUrl || item.imageUrl,
+                reservationPriceAdult: fresh.reservationPriceAdult,
+                reservationPriceChild: fresh.reservationPriceChild,
+                reservationOptions: fresh.reservationOptions,
+                reservationOptionPrices: fresh.reservationOptionPrices,
+              }
+            : item;
         });
         try {
           localStorage.setItem(SPOTS_STORAGE_KEY, JSON.stringify(merged));
