@@ -294,7 +294,11 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
                     className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white text-xs font-bold shadow-lg hover:shadow-xl transition-all hover:scale-105 active:scale-95 cursor-pointer"
                   >
                     <CalendarCheck className="w-3.5 h-3.5" />
-                    <span>{t.bookTicket}</span>
+                    <span>
+                      {currentSlide.reservationType === 'group_only'
+                        ? t.bookGroupTicket || '団体・事前予約する'
+                        : t.bookTicket}
+                    </span>
                   </button>
                 ) : null}
 

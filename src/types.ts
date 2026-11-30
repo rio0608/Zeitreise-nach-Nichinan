@@ -28,6 +28,7 @@ export interface NichinanSpot {
   area: string; // e.g. '鵜戸・日南海岸エリア', '飫肥（おび）エリア', '油津港エリア', '南郷エリア'
   timeSuitability: ('day' | 'sunset' | 'night')[]; // 昼・夕・夜のどれに適しているか
   requiresReservation: boolean; // 予約が必要かどうか
+  reservationType?: 'all' | 'group_only'; // 'group_only' = 個人不要・団体のみ要事前予約
   reservationPriceAdult?: number;
   reservationPriceChild?: number;
   reservationOptions?: string[]; // e.g. ["カート利用付き", "お食事付き"]
@@ -56,6 +57,7 @@ export interface ScenicSlide {
   tag: string;
   highlight: string;
   requiresReservation: boolean;
+  reservationType?: 'all' | 'group_only';
 }
 
 export interface OperationInfo {

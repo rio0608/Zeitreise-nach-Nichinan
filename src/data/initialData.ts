@@ -31,6 +31,7 @@ export const nichinanDaytimeSlides: ScenicSlide[] = [
     tag: '完全復刻モアイ像',
     highlight: '紺碧の太平洋を背に並ぶ7体の巨石モアイ像と、どこまでも広がるパノラマ大丘陵',
     requiresReservation: true,
+    reservationType: 'group_only',
   },
   {
     id: 'slide-udo',
@@ -154,6 +155,7 @@ export const nichinanSpotsData: NichinanSpot[] = [
     area: '日南海岸エリア',
     timeSuitability: ['day', 'sunset'],
     requiresReservation: true,
+    reservationType: 'group_only',
     reservationPriceAdult: 1000,
     reservationPriceChild: 500,
     reservationOptions: ['入場のみ', '入場＋園内ラウンドカート優先確約 (+800円)', '入場＋モアイ特製ソフト付き (+400円)'],

@@ -496,6 +496,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <div>
                     <h4 className="text-xs font-bold text-slate-900 line-clamp-1">{locSpot.name}</h4>
                     <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">{locSpot.area}</p>
+                    {spot.reservationType === 'group_only' && (
+                      <span className="inline-block mt-1 text-[10px] font-bold text-sky-800 bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded">
+                        {t.groupBookingTag || '個人不要・団体のみ要予約'}
+                      </span>
+                    )}
                     <p className="text-xs font-extrabold text-amber-700 mt-1">
                       ¥{spot.reservationPriceAdult?.toLocaleString()}〜{' '}
                       <span className="text-[10px] font-normal text-slate-500">{t.adultUnit}</span>
@@ -507,7 +512,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   onClick={() => onGoToBooking(locSpot)}
                   className="shrink-0 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
                 >
-                  {t.bookNowBtn}
+                  {spot.reservationType === 'group_only'
+                    ? t.bookGroupShort || '団体予約へ'
+                    : t.bookNowBtn}
                 </button>
               </div>
             );

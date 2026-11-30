@@ -639,7 +639,11 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
                                 className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-xs transition-colors"
                               >
                                 <CalendarCheck className="w-3.5 h-3.5" />
-                                <span>事前予約へ進む</span>
+                                <span>
+                                  {spot.reservationType === 'group_only'
+                                    ? '団体・事前予約へ（個人不要）'
+                                    : '事前予約へ進む'}
+                                </span>
                               </button>
                             )}
                           </div>

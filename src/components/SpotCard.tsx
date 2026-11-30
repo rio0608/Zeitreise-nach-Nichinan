@@ -223,10 +223,18 @@ export const SpotCard: React.FC<SpotCardProps> = ({
           <div className="flex items-center flex-wrap gap-x-2.5 gap-y-1 text-xs text-slate-600">
             <span
               className={`font-bold ${
-                spot.requiresReservation ? 'text-amber-700' : 'text-emerald-700'
+                spot.reservationType === 'group_only'
+                  ? 'text-sky-700'
+                  : spot.requiresReservation
+                  ? 'text-amber-700'
+                  : 'text-emerald-700'
               }`}
             >
-              {spot.requiresReservation ? t.requiresBooking : t.freeAdmission}
+              {spot.reservationType === 'group_only'
+                ? t.groupBookingTag || '個人不要・団体のみ要予約'
+                : spot.requiresReservation
+                ? t.requiresBooking
+                : t.freeAdmission}
             </span>
             <span className="text-slate-300" aria-hidden="true">
               ·
@@ -397,16 +405,27 @@ export const SpotCard: React.FC<SpotCardProps> = ({
 
         {/* Booking Action CTA (Full-width when reservation is needed) */}
         {spot.requiresReservation ? (
-          <button
-            id={`btn-book-spot-${spot.id}`}
-            type="button"
-            onClick={() => onBookSpot(localizedSpot)}
-            className="w-full flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-500 hover:to-orange-500 text-slate-950 text-xs font-extrabold shadow-sm hover:shadow transition-all cursor-pointer whitespace-nowrap"
-          >
-            <CalendarCheck className="w-4 h-4 shrink-0" />
-            <span>{t.bookTicket}</span>
-            <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-          </button>
+          <div className="space-y-1.5">
+            {spot.reservationType === 'group_only' && (
+              <p className="text-[11px] font-bold text-sky-800 bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1 text-center">
+                {t.groupBookingHint || '※個人は予約不要（当日入場OK）／団体は要事前予約'}
+              </p>
+            )}
+            <button
+              id={`btn-book-spot-${spot.id}`}
+              type="button"
+              onClick={() => onBookSpot(localizedSpot)}
+              className="w-full flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-500 hover:to-orange-500 text-slate-950 text-xs font-extrabold shadow-sm hover:shadow transition-all cursor-pointer whitespace-nowrap"
+            >
+              <CalendarCheck className="w-4 h-4 shrink-0" />
+              <span>
+                {spot.reservationType === 'group_only'
+                  ? t.bookGroupTicket || '団体・事前予約する'
+                  : t.bookTicket}
+              </span>
+              <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+            </button>
+          </div>
         ) : (
           <div className="text-[11px] text-slate-500 font-medium text-center pt-0.5">
             {t.noBookingNeeded}

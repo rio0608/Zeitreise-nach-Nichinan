@@ -17,6 +17,7 @@ import {
   Smartphone,
   MapPin,
   Ticket,
+  Info,
 } from 'lucide-react';
 import { Language, getLocalizedSpot } from '../i18n/translations';
 
@@ -60,6 +61,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
   const [adultCount, setAdultCount] = useState<number>(2);
   const [childCount, setChildCount] = useState<number>(0);
   const [selectedOptionIndex, setSelectedOptionIndex] = useState<number>(0);
+  const [visitPartyType, setVisitPartyType] = useState<'group' | 'individual'>('group');
 
   const [customerName, setCustomerName] = useState<string>('日南 太郎');
   const [phone, setPhone] = useState<string>('090-1234-5678');
@@ -71,6 +73,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
   const handleSpotChange = (spotId: string) => {
     setSelectedSpotId(spotId);
     setSelectedOptionIndex(0);
+    setVisitPartyType('group');
   };
 
   // Resolve option price difference cleanly (using structured prices or fallback regex)
@@ -292,11 +295,79 @@ export const BookingView: React.FC<BookingViewProps> = ({
                       </div>
                       <h4 className="text-xs font-bold text-slate-900 mt-1 truncate">{loc.name}</h4>
                       <p className="text-[11px] text-slate-500 truncate">{loc.area}</p>
+                      {spot.reservationType === 'group_only' && (
+                        <span className="inline-block mt-1 text-[10px] font-bold text-sky-800 bg-sky-100/80 border border-sky-200 px-1.5 py-0.5 rounded">
+                          個人不要・団体要予約
+                        </span>
+                      )}
                     </div>
                   </button>
                 );
               })}
             </div>
+
+            {/* Individual vs Group Guidance for Sunmesse Nichinan */}
+            {currentSpot?.reservationType === 'group_only' && (
+              <div className="mt-3 p-4 rounded-2xl bg-sky-50/90 border border-sky-200 space-y-3">
+                <div className="flex items-start gap-2">
+                  <Info className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
+                  <div className="space-y-1 text-xs">
+                    <p className="font-extrabold text-sky-950">
+                      {currentSpot.name}の事前予約について（個人・団体のご案内）
+                    </p>
+                    <p className="text-slate-700 leading-relaxed">
+                      <strong className="text-emerald-700">個人のお客様は事前予約不要</strong>です（当日そのまま窓口でチケットを購入してご入場いただけます）。
+                      <strong className="text-sky-900">団体（15名以上・団体バス・学校行事など）</strong>でのご来場時のみ事前予約が必要です。
+                    </p>
+                  </div>
+                </div>
+
+                {/* Party Type Selector */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setVisitPartyType('group')}
+                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                      visitPartyType === 'group'
+                        ? 'bg-white border-sky-500 ring-2 ring-sky-500/20 text-sky-950 shadow-xs'
+                        : 'bg-white/60 border-sky-200 text-slate-600 hover:bg-white'
+                    }`}
+                  >
+                    <span className="text-xs font-extrabold block">
+                      👥 団体でのご予約（要事前予約）
+                    </span>
+                    <span className="text-[11px] text-slate-500 block mt-0.5">
+                      団体バス・グループ・学校行事など
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setVisitPartyType('individual')}
+                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                      visitPartyType === 'individual'
+                        ? 'bg-white border-emerald-500 ring-2 ring-emerald-500/20 text-emerald-950 shadow-xs'
+                        : 'bg-white/60 border-sky-200 text-slate-600 hover:bg-white'
+                    }`}
+                  >
+                    <span className="text-xs font-extrabold block">
+                      🚶 個人でのご来場（事前予約不要）
+                    </span>
+                    <span className="text-[11px] text-slate-500 block mt-0.5">
+                      当日は予約なしで直接ご入場いただけます
+                    </span>
+                  </button>
+                </div>
+
+                {visitPartyType === 'individual' && (
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 leading-relaxed">
+                    <strong>個人のお客様へ：</strong>
+                    サンメッセ日南は個人のご来場では事前予約は不要です。そのまま現地へお越しください！
+                    （※園内ラウンドカートの優先確約など事前手配をご希望の場合のみ、このまま次へお進みください）
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Date Selector */}
@@ -421,6 +492,22 @@ export const BookingView: React.FC<BookingViewProps> = ({
             </div>
           </div>
 
+          {currentSpot?.reservationType === 'group_only' && (
+            <div className="p-3 rounded-2xl bg-sky-50 border border-sky-200 flex items-start gap-2 text-xs text-sky-900">
+              <Info className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
+              <div>
+                <span className="font-bold">
+                  {visitPartyType === 'group'
+                    ? '団体予約モード：代表者様による団体分のご予約'
+                    : '個人ご来場（任意手配）：当日は予約なしでも入場できます'}
+                </span>
+                <p className="text-[11px] text-sky-800/90 mt-0.5">
+                  個人での通常入場は事前予約不要です。団体様（15名以上等）は下のボタンから人数をまとめて設定できます。
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Counts */}
           <div className="space-y-3">
             <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
@@ -429,30 +516,75 @@ export const BookingView: React.FC<BookingViewProps> = ({
             </label>
 
             {/* Adults */}
-            <div className="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 border border-slate-100">
-              <div>
-                <span className="text-sm font-bold text-slate-800">大人（中学生以上）</span>
-                <span className="block text-xs text-slate-500">
-                  ¥{pricePerAdult.toLocaleString()} / 名
-                </span>
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="text-sm font-bold text-slate-800">大人（中学生以上）</span>
+                  <span className="block text-xs text-slate-500">
+                    ¥{pricePerAdult.toLocaleString()} / 名
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAdultCount(Math.max(1, adultCount - 1))}
+                    className="w-8 h-8 rounded-full bg-white border border-slate-300 font-black text-slate-700 hover:bg-slate-100 flex items-center justify-center text-sm shadow-xs"
+                  >
+                    -
+                  </button>
+                  <input
+                    type="number"
+                    min={1}
+                    value={adultCount}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value, 10);
+                      setAdultCount(Number.isNaN(val) ? 1 : Math.max(1, val));
+                    }}
+                    className="w-12 text-center font-bold text-base bg-white border border-slate-200 rounded-lg py-1 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                    aria-label="大人人数"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setAdultCount(adultCount + 1)}
+                    className="w-8 h-8 rounded-full bg-white border border-slate-300 font-black text-slate-700 hover:bg-slate-100 flex items-center justify-center text-sm shadow-xs"
+                  >
+                    +
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setAdultCount(Math.max(1, adultCount - 1))}
-                  className="w-8 h-8 rounded-full bg-white border border-slate-300 font-black text-slate-700 hover:bg-slate-100 flex items-center justify-center text-sm shadow-xs"
-                >
-                  -
-                </button>
-                <span className="font-bold text-base w-5 text-center">{adultCount}</span>
-                <button
-                  type="button"
-                  onClick={() => setAdultCount(adultCount + 1)}
-                  className="w-8 h-8 rounded-full bg-white border border-slate-300 font-black text-slate-700 hover:bg-slate-100 flex items-center justify-center text-sm shadow-xs"
-                >
-                  +
-                </button>
-              </div>
+
+              {currentSpot?.reservationType === 'group_only' && (
+                <div className="flex items-center flex-wrap gap-1.5 pt-2 border-t border-slate-200/70">
+                  <span className="text-[11px] font-bold text-slate-500 mr-1">団体クイック入力:</span>
+                  {[15, 20, 30, 40].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => {
+                        setVisitPartyType('group');
+                        setAdultCount(preset);
+                      }}
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-bold border transition-colors cursor-pointer ${
+                        adultCount === preset
+                          ? 'bg-sky-600 text-white border-sky-600'
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-sky-400'
+                      }`}
+                    >
+                      {preset}名
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVisitPartyType('group');
+                      setAdultCount((c) => c + 5);
+                    }}
+                    className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100 cursor-pointer"
+                  >
+                    +5名
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Children */}
@@ -463,7 +595,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
                   ¥{pricePerChild.toLocaleString()} / 名（3歳以下無料）
                 </span>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setChildCount(Math.max(0, childCount - 1))}
@@ -471,7 +603,17 @@ export const BookingView: React.FC<BookingViewProps> = ({
                 >
                   -
                 </button>
-                <span className="font-bold text-base w-5 text-center">{childCount}</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={childCount}
+                  onChange={(e) => {
+                    const val = parseInt(e.target.value, 10);
+                    setChildCount(Number.isNaN(val) ? 0 : Math.max(0, val));
+                  }}
+                  className="w-12 text-center font-bold text-base bg-white border border-slate-200 rounded-lg py-1 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  aria-label="小人人数"
+                />
                 <button
                   type="button"
                   onClick={() => setChildCount(childCount + 1)}
@@ -605,7 +747,11 @@ export const BookingView: React.FC<BookingViewProps> = ({
                 <span>{currentSpot.name}</span>
               </span>
               <span className="text-[11px] font-bold text-sky-700 bg-sky-100 px-2 py-0.5 rounded">
-                事前予約
+                {currentSpot?.reservationType === 'group_only'
+                  ? visitPartyType === 'group'
+                    ? '団体事前予約'
+                    : '個人・任意手配'
+                  : '事前予約'}
               </span>
             </div>
 
