@@ -48,9 +48,10 @@ export default function App() {
   // Help guide modal state
   const [isHelpModalOpen, setIsHelpModalOpen] = useState<boolean>(false);
 
-  // Staff authentication modals
+  // Staff authentication modals (in-memory Bearer token only)
   const [isAdminLoginOpen, setIsAdminLoginOpen] = useState<boolean>(false);
-  const [isAdminLoggedIn, setIsAdminLoggedIn] = useState<boolean>(false);
+  const [staffToken, setStaffToken] = useState<string | null>(null);
+  const isAdminLoggedIn = Boolean(staffToken);
   const [isQrScannerOpen, setIsQrScannerOpen] = useState<boolean>(false);
 
   // Auto theme detection according to time
@@ -217,9 +218,11 @@ export default function App() {
           <AdminDashboard
             reservations={reservations}
             spots={spots}
+            staffToken={staffToken}
+            onTokenUpdated={(newToken) => setStaffToken(newToken)}
             onOpenScanner={() => setIsQrScannerOpen(true)}
             onLogout={() => {
-              setIsAdminLoggedIn(false);
+              setStaffToken(null);
               setCurrentView('home');
             }}
             onRefresh={reloadData}
@@ -273,9 +276,9 @@ export default function App() {
       <AdminLoginModal
         isOpen={isAdminLoginOpen}
         onClose={() => setIsAdminLoginOpen(false)}
-        onSuccess={() => {
+        onSuccess={(token) => {
           setIsAdminLoginOpen(false);
-          setIsAdminLoggedIn(true);
+          setStaffToken(token);
           setCurrentView('admin');
         }}
       />

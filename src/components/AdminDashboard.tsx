@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Reservation, NichinanSpot, CongestionLevel } from '../types';
 import { storageService } from '../services/storageService';
 import {
@@ -9,11 +9,15 @@ import {
   LogOut,
   RefreshCw,
   Layers,
+  KeyRound,
+  Lock,
 } from 'lucide-react';
 
 interface AdminDashboardProps {
   reservations: Reservation[];
   spots: NichinanSpot[];
+  staffToken: string | null;
+  onTokenUpdated: (newToken: string) => void;
   onOpenScanner: () => void;
   onLogout: () => void;
   onRefresh: () => void;
@@ -22,6 +26,8 @@ interface AdminDashboardProps {
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   reservations,
   spots,
+  staffToken,
+  onTokenUpdated,
   onOpenScanner,
   onLogout,
   onRefresh,
@@ -29,6 +35,84 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [saveToast, setSaveToast] = useState<string>('');
   const [selectedSpotFilter, setSelectedSpotFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+
+  const [usingEnvPasscode, setUsingEnvPasscode] = useState<boolean>(false);
+  const [currentPassword, setCurrentPassword] = useState<string>('');
+  const [newPassword, setNewPassword] = useState<string>('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState<string>('');
+  const [pwError, setPwError] = useState<string>('');
+  const [isChangingPw, setIsChangingPw] = useState<boolean>(false);
+
+  useEffect(() => {
+    fetch('/api/admin/status')
+      .then((res) => res.json())
+      .then((data: { usingEnvPasscode?: boolean }) => {
+        setUsingEnvPasscode(Boolean(data.usingEnvPasscode));
+      })
+      .catch(() => {
+        // ignore
+      });
+  }, []);
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwError('');
+
+    if (!staffToken) {
+      setPwError('認証セッションが無効です。再度ログインしてください。');
+      return;
+    }
+    if (!currentPassword) {
+      setPwError('現在のパスワードを入力してください。');
+      return;
+    }
+    if (newPassword.length < 4 || newPassword.length > 64) {
+      setPwError('新しいパスワードは4文字以上64文字以内で設定してください。');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPwError('確認用の新しいパスワードが一致しません。');
+      return;
+    }
+
+    setIsChangingPw(true);
+    try {
+      const res = await fetch('/api/admin/change-password', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${staffToken}`,
+        },
+        body: JSON.stringify({
+          currentPassword,
+          newPassword,
+          confirmPassword: confirmNewPassword,
+        }),
+      });
+      const data = (await res.json()) as { ok?: boolean; token?: string; error?: string };
+      if (!res.ok) {
+        if (res.status === 401 && data.error?.includes('再ログイン')) {
+          onLogout();
+          return;
+        }
+        setPwError(data.error || 'パスワードの変更に失敗しました。');
+        return;
+      }
+
+      if (data.token) {
+        onTokenUpdated(data.token);
+      }
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setSaveToast('受付管理のパスワードを変更しました');
+      setTimeout(() => setSaveToast(''), 3000);
+    } catch {
+      setPwError('通信エラーが発生しました。再度お試しください。');
+    } finally {
+      setIsChangingPw(false);
+    }
+  };
 
   const handleUpdateCongestion = (spotId: string, level: CongestionLevel) => {
     storageService.updateSpotCongestion(spotId, level);
@@ -307,6 +391,95 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           ))}
         </div>
+      </section>
+
+      {/* Staff Password Change Panel */}
+      <section className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-100 shadow-sm space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <KeyRound className="w-5 h-5 text-sky-600" />
+            <h2 className="text-sm sm:text-base font-bold text-slate-800">
+              受付管理パスワード変更
+            </h2>
+          </div>
+          <span className="text-xs text-slate-500">施設ごとのパスワード設定</span>
+        </div>
+
+        {usingEnvPasscode ? (
+          <p className="text-xs text-slate-600 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+            現在、サーバー設定（環境変数）で固定パスワードが指定されているため、画面上からは変更できません。
+          </p>
+        ) : (
+          <form onSubmit={handleChangePassword} className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="text-xs text-slate-600 font-semibold block mb-1 flex items-center gap-1">
+                  <Lock className="w-3.5 h-3.5 text-slate-400" />
+                  <span>現在のパスワード</span>
+                </label>
+                <input
+                  type="password"
+                  maxLength={64}
+                  value={currentPassword}
+                  onChange={(e) => {
+                    setCurrentPassword(e.target.value);
+                    setPwError('');
+                  }}
+                  placeholder="現在のパスワード"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs text-slate-600 font-semibold block mb-1 flex items-center gap-1">
+                  <Lock className="w-3.5 h-3.5 text-slate-400" />
+                  <span>新しいパスワード（4文字以上）</span>
+                </label>
+                <input
+                  type="password"
+                  maxLength={64}
+                  value={newPassword}
+                  onChange={(e) => {
+                    setNewPassword(e.target.value);
+                    setPwError('');
+                  }}
+                  placeholder="新しいパスワード"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs text-slate-600 font-semibold block mb-1 flex items-center gap-1">
+                  <Lock className="w-3.5 h-3.5 text-slate-400" />
+                  <span>新しいパスワード（確認用）</span>
+                </label>
+                <input
+                  type="password"
+                  maxLength={64}
+                  value={confirmNewPassword}
+                  onChange={(e) => {
+                    setConfirmNewPassword(e.target.value);
+                    setPwError('');
+                  }}
+                  placeholder="もう一度入力"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+              </div>
+            </div>
+
+            {pwError && <p className="text-xs text-red-600 font-bold">{pwError}</p>}
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="submit"
+                disabled={isChangingPw}
+                className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white text-xs font-bold transition-colors cursor-pointer"
+              >
+                {isChangingPw ? '変更中...' : 'パスワードを変更する'}
+              </button>
+            </div>
+          </form>
+        )}
       </section>
     </div>
   );
