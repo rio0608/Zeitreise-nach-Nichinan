@@ -32,13 +32,18 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
   currentLanguage = 'ja',
 }) => {
   const allSlides = nichinanDaytimeSlides;
-  const [slideCategoryFilter, setSlideCategoryFilter] = useState<'all' | 'day' | 'night'>('all');
+  const [slideCategoryFilter, setSlideCategoryFilter] = useState<'all' | 'day' | 'sunset' | 'night'>('all');
 
   // Filter slides according to category tab
   const slides = useMemo(() => {
     if (slideCategoryFilter === 'day') {
       return allSlides.filter((s) =>
         ['slide-sunmesse', 'slide-udo', 'slide-obi', 'slide-coast', 'slide-michi-nango', 'slide-inohae', 'slide-horikawa', 'slide-katsuo'].includes(s.id)
+      );
+    }
+    if (slideCategoryFilter === 'sunset') {
+      return allSlides.filter((s) =>
+        ['slide-sunmesse', 'slide-udo', 'slide-coast', 'slide-michi-nango', 'slide-obi', 'slide-horikawa', 'slide-aburatsu-bar', 'slide-nango-onsen'].includes(s.id)
       );
     }
     if (slideCategoryFilter === 'night') {
@@ -120,7 +125,13 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
 
   return (
     <div
-      className="relative w-full rounded-3xl overflow-hidden shadow-2xl transition-all duration-700 select-none bg-slate-900 border border-slate-800/80"
+      className={`relative w-full rounded-3xl overflow-hidden shadow-2xl transition-all duration-700 select-none bg-slate-900 border-2 ${
+        theme === 'sunset'
+          ? 'border-orange-400/80 ring-2 ring-orange-400/30'
+          : theme === 'night'
+          ? 'border-indigo-500/60'
+          : 'border-sky-300/70'
+      }`}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       onKeyDown={handleKeyDown}
@@ -178,33 +189,41 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
           <div className="absolute top-4 inset-x-4 sm:top-5 sm:inset-x-6 z-20 flex items-center justify-between gap-3">
             {/* Mode & Theme Badge + Filter Chips */}
             <div className="flex items-center gap-2 flex-wrap">
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-950/80 backdrop-blur-md border border-white/20 text-white text-xs font-bold shadow-lg">
+              <div
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full backdrop-blur-md border text-white text-xs font-bold shadow-lg ${
+                  theme === 'day'
+                    ? 'bg-sky-900/80 border-sky-300/50'
+                    : theme === 'sunset'
+                    ? 'bg-gradient-to-r from-orange-700/90 to-rose-700/90 border-orange-300/60'
+                    : 'bg-indigo-950/85 border-indigo-400/50'
+                }`}
+              >
                 {theme === 'day' ? (
                   <>
-                    <Sun className="w-3.5 h-3.5 text-amber-300" />
-                    <span>日南 昼の絶景モード（青い海と南国の太陽）</span>
+                    <Sun className="w-3.5 h-3.5 text-yellow-300" />
+                    <span>昼モード（青い海と太陽｜06:00〜15:59）</span>
                   </>
                 ) : theme === 'sunset' ? (
                   <>
-                    <Sunset className="w-3.5 h-3.5 text-orange-400" />
-                    <span>日南 夕景サンセット（茜色の水平線・日没 {sunsetTime}）</span>
+                    <Sunset className="w-3.5 h-3.5 text-amber-200" />
+                    <span>夕方サンセット（茜色の水平線・日没 {sunsetTime}）</span>
                   </>
                 ) : (
                   <>
                     <Moon className="w-3.5 h-3.5 text-indigo-300" />
-                    <span>日南 夜の探訪モード（竹灯籠ライトアップ＆満天の星）</span>
+                    <span>夜モード（竹灯籠＆満天の星｜18:00〜）</span>
                   </>
                 )}
               </div>
 
-              {/* Slide Filter Pills: All (11) | Day (8) | Night (5) */}
-              <div className="hidden sm:inline-flex items-center p-0.5 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-[11px] font-semibold text-white">
+              {/* Slide Filter Pills: All | Day | Sunset | Night */}
+              <div className="hidden sm:inline-flex items-center p-0.5 rounded-full bg-black/65 backdrop-blur-md border border-white/15 text-[11px] font-semibold text-white">
                 <button
                   type="button"
                   onClick={() => setSlideCategoryFilter('all')}
-                  className={`px-2.5 py-0.5 rounded-full transition-colors ${
+                  className={`px-2.5 py-0.5 rounded-full transition-colors cursor-pointer ${
                     slideCategoryFilter === 'all'
-                      ? 'bg-amber-400 text-slate-950 font-bold'
+                      ? 'bg-white text-slate-950 font-bold'
                       : 'text-slate-300 hover:text-white'
                   }`}
                 >
@@ -213,24 +232,35 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
                 <button
                   type="button"
                   onClick={() => setSlideCategoryFilter('day')}
-                  className={`px-2.5 py-0.5 rounded-full transition-colors ${
+                  className={`px-2.5 py-0.5 rounded-full transition-colors cursor-pointer ${
                     slideCategoryFilter === 'day'
-                      ? 'bg-amber-400 text-slate-950 font-bold'
+                      ? 'bg-sky-500 text-white font-bold'
                       : 'text-slate-300 hover:text-white'
                   }`}
                 >
-                  ☀️ 昼の絶景
+                  ☀️ 昼
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSlideCategoryFilter('sunset')}
+                  className={`px-2.5 py-0.5 rounded-full transition-colors cursor-pointer ${
+                    slideCategoryFilter === 'sunset'
+                      ? 'bg-gradient-to-r from-orange-500 to-rose-500 text-white font-bold'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  🌇 夕方
                 </button>
                 <button
                   type="button"
                   onClick={() => setSlideCategoryFilter('night')}
-                  className={`px-2.5 py-0.5 rounded-full transition-colors ${
+                  className={`px-2.5 py-0.5 rounded-full transition-colors cursor-pointer ${
                     slideCategoryFilter === 'night'
                       ? 'bg-indigo-600 text-white font-bold'
                       : 'text-slate-300 hover:text-white'
                   }`}
                 >
-                  🌙 夕景・夜
+                  🌙 夜
                 </button>
               </div>
             </div>

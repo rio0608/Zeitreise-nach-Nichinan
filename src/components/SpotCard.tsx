@@ -245,6 +245,28 @@ export const SpotCard: React.FC<SpotCardProps> = ({
             </span>
           </div>
 
+          {/* Recommended Time-of-Day Indicators (Day vs Sunset vs Night) */}
+          <div className="flex items-center flex-wrap gap-1.5 text-[11px] font-bold">
+            {spot.timeSuitability.includes('day') && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200">
+                <span>☀️</span>
+                <span>{t.themeDay}</span>
+              </span>
+            )}
+            {spot.timeSuitability.includes('sunset') && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-orange-50 text-orange-800 border border-orange-200">
+                <span>🌇</span>
+                <span>{t.themeSunset}</span>
+              </span>
+            )}
+            {spot.timeSuitability.includes('night') && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-800 border border-indigo-200">
+                <span>🌙</span>
+                <span>{t.themeNight}</span>
+              </span>
+            )}
+          </div>
+
           {/* Concise 2-Line Description */}
           <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
             {localizedSpot.description}
@@ -320,13 +342,23 @@ export const SpotCard: React.FC<SpotCardProps> = ({
 
                 <div
                   className={`p-2.5 rounded-xl border ${
-                    currentTheme === 'night' || currentTheme === 'sunset'
+                    currentTheme === 'sunset'
+                      ? 'bg-orange-50/80 border-orange-200 text-slate-800'
+                      : currentTheme === 'night'
                       ? 'bg-indigo-50/70 border-indigo-200 text-slate-800'
                       : 'bg-slate-50 border-slate-100 text-slate-700'
                   }`}
                 >
-                  <div className="flex items-center gap-1.5 font-bold text-indigo-800 mb-0.5">
-                    <Moon className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                  <div
+                    className={`flex items-center gap-1.5 font-bold mb-0.5 ${
+                      currentTheme === 'sunset' ? 'text-orange-800' : 'text-indigo-800'
+                    }`}
+                  >
+                    <Moon
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        currentTheme === 'sunset' ? 'text-orange-600' : 'text-indigo-600'
+                      }`}
+                    />
                     <span>{t.nightHighlightLabel}</span>
                   </div>
                   <p className="text-slate-600 leading-relaxed pl-5">

@@ -396,43 +396,43 @@ export const BookingView: React.FC<BookingViewProps> = ({
               <button
                 type="button"
                 onClick={() => handleCategoryChange('day')}
-                className={`p-3 rounded-2xl border text-center transition-all flex flex-col items-center gap-1 ${
+                className={`p-3 rounded-2xl border text-center transition-all flex flex-col items-center gap-1 cursor-pointer ${
                   selectedCategory === 'day'
-                    ? 'border-amber-400 bg-amber-50 text-slate-900 ring-2 ring-amber-400/30 font-bold shadow-xs'
-                    : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                    ? 'border-sky-500 bg-sky-50 text-sky-950 ring-2 ring-sky-500/30 font-bold shadow-xs'
+                    : 'border-slate-200 text-slate-600 hover:bg-sky-50/40'
                 }`}
               >
-                <Sun className="w-5 h-5 text-amber-500" />
+                <Sun className="w-5 h-5 text-sky-500" />
                 <span className="text-xs font-bold">昼の部</span>
-                <span className="text-[10px] text-slate-500">南国の太陽</span>
+                <span className="text-[10px] text-sky-700 font-bold">09:30〜15:30</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleCategoryChange('sunset')}
-                className={`p-3 rounded-2xl border text-center transition-all flex flex-col items-center gap-1 ${
+                className={`p-3 rounded-2xl border text-center transition-all flex flex-col items-center gap-1 cursor-pointer ${
                   selectedCategory === 'sunset'
-                    ? 'border-orange-500 bg-orange-50 text-slate-900 ring-2 ring-orange-500/30 font-bold shadow-xs'
-                    : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                    ? 'border-orange-500 bg-gradient-to-br from-orange-100 to-rose-100 text-orange-950 ring-2 ring-orange-500/30 font-bold shadow-xs'
+                    : 'border-slate-200 text-slate-600 hover:bg-orange-50/40'
                 }`}
               >
                 <Sunset className="w-5 h-5 text-orange-600" />
-                <span className="text-xs font-bold">夕暮れサンセット</span>
-                <span className="text-[10px] text-orange-700 font-bold">マジックアワー</span>
+                <span className="text-xs font-bold">夕方サンセット</span>
+                <span className="text-[10px] text-rose-700 font-bold">16:00〜19:00</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleCategoryChange('night')}
-                className={`p-3 rounded-2xl border text-center transition-all flex flex-col items-center gap-1 ${
+                className={`p-3 rounded-2xl border text-center transition-all flex flex-col items-center gap-1 cursor-pointer ${
                   selectedCategory === 'night'
                     ? 'border-indigo-600 bg-indigo-50 text-slate-900 ring-2 ring-indigo-600/30 font-bold shadow-xs'
-                    : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                    : 'border-slate-200 text-slate-600 hover:bg-indigo-50/40'
                 }`}
               >
                 <Moon className="w-5 h-5 text-indigo-600" />
                 <span className="text-xs font-bold">夜の部</span>
-                <span className="text-[10px] text-indigo-700 font-bold">星空＆ライトアップ</span>
+                <span className="text-[10px] text-indigo-700 font-bold">18:30〜21:30</span>
               </button>
             </div>
 

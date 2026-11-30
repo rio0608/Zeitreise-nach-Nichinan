@@ -131,8 +131,8 @@ export default function App() {
         activeTheme === 'night'
           ? 'bg-slate-950 text-slate-100'
           : activeTheme === 'sunset'
-          ? 'bg-amber-50/60 text-slate-800'
-          : 'bg-amber-50/35 text-slate-800'
+          ? 'bg-gradient-to-b from-orange-200/80 via-rose-100/75 to-amber-100/80 text-slate-900'
+          : 'bg-gradient-to-b from-sky-50/90 via-cyan-50/35 to-amber-50/30 text-slate-800'
       }`}
     >
       {/* Header */}

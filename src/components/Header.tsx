@@ -98,7 +98,13 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <header
       id="app-header"
-      className="sticky top-0 z-40 w-full bg-gradient-to-r from-amber-100 via-yellow-50 to-orange-100 text-slate-900 border-b border-amber-200/90 shadow-sm transition-colors"
+      className={`sticky top-0 z-40 w-full border-b shadow-sm transition-colors duration-500 ${
+        currentTheme === 'night'
+          ? 'bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white border-indigo-800'
+          : currentTheme === 'sunset'
+          ? 'bg-gradient-to-r from-orange-300 via-rose-200 to-amber-300 text-slate-950 border-orange-400'
+          : 'bg-gradient-to-r from-sky-100 via-cyan-50 to-amber-100 text-slate-900 border-sky-200'
+      }`}
     >
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-2.5">
         <div className="flex items-center justify-between gap-2">
@@ -117,14 +123,26 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-base sm:text-lg font-black tracking-tight text-slate-900 font-['M_PLUS_Rounded_1c']">
+                <span
+                  className={`text-base sm:text-lg font-black tracking-tight font-['M_PLUS_Rounded_1c'] ${
+                    currentTheme === 'night' ? 'text-white' : 'text-slate-900'
+                  }`}
+                >
                   {t.brandTitle}
                 </span>
                 <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-black bg-gradient-to-r from-orange-500 to-amber-500 text-white tracking-wider shadow-2xs">
                   {t.brandSub}
                 </span>
               </div>
-              <p className="text-[10px] text-amber-900/80 font-medium tracking-wider line-clamp-1">
+              <p
+                className={`text-[10px] font-medium tracking-wider line-clamp-1 ${
+                  currentTheme === 'night'
+                    ? 'text-indigo-200'
+                    : currentTheme === 'sunset'
+                    ? 'text-orange-950/85'
+                    : 'text-sky-900/80'
+                }`}
+              >
                 {t.brandTagline}
               </p>
             </div>
@@ -359,12 +377,36 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* Time-linked Theme Switcher Bar */}
-        <div className="mt-2 pt-2 border-t border-amber-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2 text-slate-700 text-[11px]">
-            <Sparkles className="w-3 h-3 text-orange-500 shrink-0" />
+        <div
+          className={`mt-2 pt-2 border-t flex flex-wrap items-center justify-between gap-2 text-xs ${
+            currentTheme === 'night'
+              ? 'border-indigo-800/80'
+              : currentTheme === 'sunset'
+              ? 'border-orange-400/70'
+              : 'border-sky-200/90'
+          }`}
+        >
+          <div
+            className={`flex items-center gap-2 text-[11px] ${
+              currentTheme === 'night' ? 'text-indigo-200' : 'text-slate-700'
+            }`}
+          >
+            <Sparkles
+              className={`w-3 h-3 shrink-0 ${
+                currentTheme === 'night'
+                  ? 'text-indigo-300'
+                  : currentTheme === 'sunset'
+                  ? 'text-rose-600'
+                  : 'text-sky-600'
+              }`}
+            />
             <span className="line-clamp-1">
               {t.themeLabel}{' '}
-              <strong className="text-slate-900 font-bold">
+              <strong
+                className={`font-bold ${
+                  currentTheme === 'night' ? 'text-white' : 'text-slate-950'
+                }`}
+              >
                 {currentTheme === 'day'
                   ? t.themeDayDesc
                   : currentTheme === 'sunset'
@@ -374,12 +416,12 @@ export const Header: React.FC<HeaderProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center gap-1 bg-white/85 p-1 rounded-full border border-amber-200/90 text-[11px] shadow-2xs">
+          <div className="flex items-center gap-1 bg-white/90 p-1 rounded-full border border-slate-200/90 text-[11px] shadow-2xs">
             <button
               onClick={() => onSetOverride(null)}
-              className={`px-2 py-0.5 rounded-full transition-all cursor-pointer ${
+              className={`px-2.5 py-0.5 rounded-full transition-all cursor-pointer ${
                 manualOverride === null
-                  ? 'bg-orange-500 text-white font-bold shadow-xs'
+                  ? 'bg-slate-800 text-white font-bold shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -388,37 +430,55 @@ export const Header: React.FC<HeaderProps> = ({
 
             <button
               onClick={() => onSetOverride('day')}
-              className={`flex items-center gap-1 px-2 py-0.5 rounded-full transition-all cursor-pointer ${
+              className={`flex items-center gap-1 px-2.5 py-0.5 rounded-full transition-all cursor-pointer ${
                 currentTheme === 'day' && manualOverride === 'day'
-                  ? 'bg-amber-400 text-slate-950 font-bold shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-sky-500 text-white font-bold shadow-xs'
+                  : 'text-slate-600 hover:text-sky-800 hover:bg-sky-50'
               }`}
             >
-              <Sun className={`w-3 h-3 ${currentTheme === 'day' && manualOverride === 'day' ? 'text-slate-900' : 'text-amber-500'}`} />
+              <Sun
+                className={`w-3 h-3 ${
+                  currentTheme === 'day' && manualOverride === 'day'
+                    ? 'text-yellow-200'
+                    : 'text-sky-500'
+                }`}
+              />
               <span>{t.themeDay}</span>
             </button>
 
             <button
               onClick={() => onSetOverride('sunset')}
-              className={`flex items-center gap-1 px-2 py-0.5 rounded-full transition-all cursor-pointer ${
+              className={`flex items-center gap-1 px-2.5 py-0.5 rounded-full transition-all cursor-pointer ${
                 currentTheme === 'sunset' && manualOverride === 'sunset'
-                  ? 'bg-orange-500 text-white font-bold shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-gradient-to-r from-orange-500 to-rose-600 text-white font-bold shadow-xs'
+                  : 'text-slate-600 hover:text-orange-800 hover:bg-orange-50'
               }`}
             >
-              <Sunset className={`w-3 h-3 ${currentTheme === 'sunset' && manualOverride === 'sunset' ? 'text-white' : 'text-orange-500'}`} />
+              <Sunset
+                className={`w-3 h-3 ${
+                  currentTheme === 'sunset' && manualOverride === 'sunset'
+                    ? 'text-amber-100'
+                    : 'text-orange-500'
+                }`}
+              />
               <span>{t.themeSunset}</span>
             </button>
 
             <button
               onClick={() => onSetOverride('night')}
-              className={`flex items-center gap-1 px-2 py-0.5 rounded-full transition-all cursor-pointer ${
+              className={`flex items-center gap-1 px-2.5 py-0.5 rounded-full transition-all cursor-pointer ${
                 currentTheme === 'night' && manualOverride === 'night'
                   ? 'bg-indigo-700 text-white font-bold shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  : 'text-slate-600 hover:text-indigo-800 hover:bg-indigo-50'
               }`}
             >
-              <Moon className={`w-3 h-3 ${currentTheme === 'night' && manualOverride === 'night' ? 'text-indigo-200' : 'text-indigo-500'}`} />
+              <Moon
+                className={`w-3 h-3 ${
+                  currentTheme === 'night' && manualOverride === 'night'
+                    ? 'text-indigo-200'
+                    : 'text-indigo-500'
+                }`}
+              />
               <span>{t.themeNight}</span>
             </button>
           </div>

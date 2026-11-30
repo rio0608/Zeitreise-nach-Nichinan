@@ -567,11 +567,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
             }}
             className={`flex-1 min-w-[120px] py-2 px-3 rounded-xl text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer shrink-0 ${
               !onlyFavorites && timeFilter === 'day'
-                ? 'bg-amber-400 text-slate-950 shadow-sm'
-                : 'text-slate-700 hover:text-slate-900 hover:bg-white/50'
+                ? 'bg-sky-600 text-white shadow-sm'
+                : 'text-slate-700 hover:text-sky-800 hover:bg-white/60'
             }`}
           >
-            <Sun className="w-3.5 h-3.5 text-amber-700" />
+            <Sun
+              className={`w-3.5 h-3.5 ${
+                !onlyFavorites && timeFilter === 'day' ? 'text-yellow-200' : 'text-sky-500'
+              }`}
+            />
             <span>{t.tabDay}</span>
           </button>
 
@@ -582,11 +586,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
             }}
             className={`flex-1 min-w-[120px] py-2 px-3 rounded-xl text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer shrink-0 ${
               !onlyFavorites && timeFilter === 'sunset'
-                ? 'bg-orange-500 text-white shadow-sm'
-                : 'text-slate-700 hover:text-slate-900 hover:bg-white/50'
+                ? 'bg-gradient-to-r from-orange-500 to-rose-500 text-white shadow-sm'
+                : 'text-slate-700 hover:text-orange-700 hover:bg-white/60'
             }`}
           >
-            <Sunset className="w-3.5 h-3.5" />
+            <Sunset
+              className={`w-3.5 h-3.5 ${
+                !onlyFavorites && timeFilter === 'sunset' ? 'text-amber-100' : 'text-orange-500'
+              }`}
+            />
             <span>{t.tabSunset}</span>
           </button>
 

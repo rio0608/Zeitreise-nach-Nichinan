@@ -47,6 +47,7 @@ export const storageService = {
             ? {
                 ...item,
                 imageUrl: fresh.imageUrl || item.imageUrl,
+                requiresReservation: fresh.requiresReservation,
                 reservationType: fresh.reservationType,
                 reservationPriceAdult: fresh.reservationPriceAdult,
                 reservationPriceChild: fresh.reservationPriceChild,
