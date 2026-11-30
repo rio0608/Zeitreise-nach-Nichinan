@@ -24,14 +24,8 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
       setPin('');
       onSuccess();
     } else {
-      setError('暗証番号が正しくありません（デモ用PIN: 1234）');
+      setError('暗証番号が正しくありません');
     }
-  };
-
-  const handleQuickDemo = () => {
-    setPin('1234');
-    setError('');
-    onSuccess();
   };
 
   return (
@@ -73,7 +67,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
                 setPin(e.target.value);
                 setError('');
               }}
-              placeholder="1234"
+              placeholder="••••"
               className="w-full text-center text-2xl tracking-widest font-mono font-bold py-3 rounded-2xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-sky-500"
               autoFocus
             />
@@ -89,17 +83,6 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
             <span>ダッシュボードへログイン</span>
           </button>
         </form>
-
-        <div className="pt-2 border-t border-slate-100 text-center">
-          <button
-            id="btn-quick-staff-login"
-            type="button"
-            onClick={handleQuickDemo}
-            className="text-xs font-bold text-sky-600 hover:text-sky-800 underline"
-          >
-            【デモ用】ワンタップでスタッフ認証する（PIN: 1234）
-          </button>
-        </div>
       </div>
     </div>
   );

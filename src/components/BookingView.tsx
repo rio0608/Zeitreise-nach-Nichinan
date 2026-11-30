@@ -18,8 +18,140 @@ import {
   MapPin,
   Ticket,
   Info,
+  AlertTriangle,
 } from 'lucide-react';
 import { Language, getLocalizedSpot } from '../i18n/translations';
+
+// Time slot presets according to category
+const TIME_SLOT_OPTIONS: Record<SlotCategory, { range: string; note: string }[]> = {
+  day: [
+    { range: '09:30 - 10:30', note: '朝一番・澄んだ空気と快適体験' },
+    { range: '11:00 - 12:00', note: '日南ブルー爽快タイム' },
+    { range: '13:00 - 14:00', note: '南国の太陽きらめく時間' },
+    { range: '14:30 - 15:30', note: 'ゆったり午後の時間' },
+  ],
+  sunset: [
+    { range: '16:00 - 17:00', note: '夕暮れグラデーション' },
+    { range: '17:00 - 18:00', note: '大人気★茜色のサンセット' },
+    { range: '18:00 - 19:00', note: 'トワイライト黄昏マジックアワー' },
+  ],
+  night: [
+    { range: '18:30 - 19:30', note: 'ライトアップ点灯直後' },
+    { range: '19:30 - 20:30', note: '満天星空＆夜景の贅沢な時間' },
+    { range: '20:30 - 21:30', note: '静寂の夜の特別な体験' },
+  ],
+};
+
+const CATEGORY_LABELS: Record<SlotCategory, string> = {
+  day: '昼の部',
+  sunset: '夕方サンセット',
+  night: '夜の部',
+};
+
+const isCategoryAvailable = (spot: NichinanSpot | undefined, cat: SlotCategory): boolean => {
+  if (!spot) return true;
+  return spot.timeSuitability.includes(cat);
+};
+
+const getSlotAvailability = (
+  spot: NichinanSpot | undefined,
+  cat: SlotCategory,
+  range: string
+): { available: boolean; reason?: string } => {
+  if (!spot) return { available: true };
+
+  if (!spot.timeSuitability.includes(cat)) {
+    return {
+      available: false,
+      reason: `${CATEGORY_LABELS[cat]}は営業時間外です`,
+    };
+  }
+
+  switch (spot.id) {
+    case 'spot-sunmesse':
+      if (cat === 'sunset' && (range === '17:00 - 18:00' || range === '18:00 - 19:00')) {
+        return {
+          available: false,
+          reason: '17:00閉園（最終入場 16:30）のため営業時間外です',
+        };
+      }
+      break;
+    case 'spot-ocean-kayak':
+      if (cat === 'sunset' && range === '18:00 - 19:00') {
+        return {
+          available: false,
+          reason: 'サンセット便終了後のため営業時間外です',
+        };
+      }
+      break;
+    case 'spot-aburatsu-bar':
+      if (cat === 'sunset' && range === '16:00 - 17:00') {
+        return {
+          available: false,
+          reason: 'ナイトバル17:30開店の前のため準備中（営業時間外）です',
+        };
+      }
+      break;
+    case 'spot-nango-onsen':
+      if (cat === 'day' && range === '09:30 - 10:30') {
+        return {
+          available: false,
+          reason: '10:00開館前のため営業時間外です',
+        };
+      }
+      break;
+    case 'spot-katsuo-aburi':
+      if (cat === 'day' && range === '09:30 - 10:30') {
+        return {
+          available: false,
+          reason: '11:00開店前のため営業時間外です',
+        };
+      }
+      if (cat === 'day' && range === '14:30 - 15:30') {
+        return {
+          available: false,
+          reason: '昼営業終了（14:30）〜準備中のため営業時間外です',
+        };
+      }
+      if (cat === 'night' && range === '20:30 - 21:30') {
+        return {
+          available: false,
+          reason: '20:30ラストオーダーのため営業時間外です',
+        };
+      }
+      break;
+    case 'spot-stargazing-tour':
+      if (cat === 'night' && range === '18:30 - 19:30') {
+        return {
+          available: false,
+          reason: '19:45集合のため開始時間外（営業時間外）です',
+        };
+      }
+      break;
+  }
+
+  return { available: true };
+};
+
+const getDefaultSlotForCategory = (
+  spot: NichinanSpot | undefined,
+  cat: SlotCategory
+): string => {
+  const slots = TIME_SLOT_OPTIONS[cat];
+  const firstOpen = slots.find((s) => getSlotAvailability(spot, cat, s.range).available);
+  return (firstOpen || slots[0]).range;
+};
+
+const getDefaultSlotForSpot = (
+  spot: NichinanSpot | undefined
+): { category: SlotCategory; range: string } => {
+  const order: SlotCategory[] = ['day', 'sunset', 'night'];
+  const firstCat = order.find((cat) => isCategoryAvailable(spot, cat)) || 'day';
+  return {
+    category: firstCat,
+    range: getDefaultSlotForCategory(spot, firstCat),
+  };
+};
 
 interface BookingViewProps {
   initialSpot?: NichinanSpot | null;
@@ -54,14 +186,14 @@ export const BookingView: React.FC<BookingViewProps> = ({
   const rawSpot = bookableSpots.find((s) => s.id === selectedSpotId) || bookableSpots[0];
   const currentSpot = getLocalizedSpot(rawSpot, currentLanguage);
 
+  const initialDefaultSlot = getDefaultSlotForSpot(rawSpot);
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
-  const [selectedCategory, setSelectedCategory] = useState<SlotCategory>('day');
-  const [selectedTimeRange, setSelectedTimeRange] = useState<string>('11:00 - 12:00');
+  const [selectedCategory, setSelectedCategory] = useState<SlotCategory>(initialDefaultSlot.category);
+  const [selectedTimeRange, setSelectedTimeRange] = useState<string>(initialDefaultSlot.range);
 
   const [adultCount, setAdultCount] = useState<number>(2);
   const [childCount, setChildCount] = useState<number>(0);
   const [selectedOptionIndex, setSelectedOptionIndex] = useState<number>(0);
-  const [visitPartyType, setVisitPartyType] = useState<'group' | 'individual'>('group');
 
   const [customerName, setCustomerName] = useState<string>('日南 太郎');
   const [phone, setPhone] = useState<string>('090-1234-5678');
@@ -69,11 +201,14 @@ export const BookingView: React.FC<BookingViewProps> = ({
 
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
 
-  // When changing spot, reset selected option index
+  // When changing spot, reset selected option index and pick an open category/slot by default
   const handleSpotChange = (spotId: string) => {
     setSelectedSpotId(spotId);
     setSelectedOptionIndex(0);
-    setVisitPartyType('group');
+    const nextSpot = bookableSpots.find((s) => s.id === spotId);
+    const nextDefault = getDefaultSlotForSpot(nextSpot);
+    setSelectedCategory(nextDefault.category);
+    setSelectedTimeRange(nextDefault.range);
   };
 
   // Resolve option price difference cleanly (using structured prices or fallback regex)
@@ -114,29 +249,15 @@ export const BookingView: React.FC<BookingViewProps> = ({
   const baseAmount = adultCount * pricePerAdult + childCount * pricePerChild;
   const totalAmount = Math.max(0, baseAmount + optionPrice);
 
-  // Time slot presets according to category
-  const timeSlotOptions = {
-    day: [
-      { range: '09:30 - 10:30', note: '朝一番・澄んだ空気と快適体験' },
-      { range: '11:00 - 12:00', note: '日南ブルー爽快タイム' },
-      { range: '13:00 - 14:00', note: '南国の太陽きらめく時間' },
-      { range: '14:30 - 15:30', note: 'ゆったり午後の時間' },
-    ],
-    sunset: [
-      { range: '16:00 - 17:00', note: '夕暮れグラデーション' },
-      { range: '17:00 - 18:00', note: '大人気★茜色のサンセット' },
-      { range: '18:00 - 19:00', note: 'トワイライト黄昏マジックアワー' },
-    ],
-    night: [
-      { range: '18:30 - 19:30', note: 'ライトアップ点灯直後' },
-      { range: '19:30 - 20:30', note: '満天星空＆夜景の贅沢な時間' },
-      { range: '20:30 - 21:30', note: '静寂の夜の特別な体験' },
-    ],
-  };
+  const timeSlotOptions = TIME_SLOT_OPTIONS;
+
+  const currentCategoryAvailable = isCategoryAvailable(rawSpot, selectedCategory);
+  const currentSlotStatus = getSlotAvailability(rawSpot, selectedCategory, selectedTimeRange);
+  const isCurrentSelectionAvailable = currentCategoryAvailable && currentSlotStatus.available;
 
   const handleCategoryChange = (cat: SlotCategory) => {
     setSelectedCategory(cat);
-    setSelectedTimeRange(timeSlotOptions[cat][0].range);
+    setSelectedTimeRange(getDefaultSlotForCategory(rawSpot, cat));
   };
 
   const handleConfirmReservation = () => {
@@ -306,14 +427,14 @@ export const BookingView: React.FC<BookingViewProps> = ({
               })}
             </div>
 
-            {/* Individual vs Group Guidance for Sunmesse Nichinan */}
+            {/* Group-Only Guidance for Sunmesse Nichinan */}
             {currentSpot?.reservationType === 'group_only' && (
-              <div className="mt-3 p-4 rounded-2xl bg-sky-50/90 border border-sky-200 space-y-3">
+              <div className="mt-3 p-4 rounded-2xl bg-sky-50/90 border border-sky-200">
                 <div className="flex items-start gap-2">
                   <Info className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
                   <div className="space-y-1 text-xs">
                     <p className="font-extrabold text-sky-950">
-                      {currentSpot.name}の事前予約について（個人・団体のご案内）
+                      {currentSpot.name}の事前予約について（団体専用）
                     </p>
                     <p className="text-slate-700 leading-relaxed">
                       <strong className="text-emerald-700">個人のお客様は事前予約不要</strong>です（当日そのまま窓口でチケットを購入してご入場いただけます）。
@@ -321,51 +442,6 @@ export const BookingView: React.FC<BookingViewProps> = ({
                     </p>
                   </div>
                 </div>
-
-                {/* Party Type Selector */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setVisitPartyType('group')}
-                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      visitPartyType === 'group'
-                        ? 'bg-white border-sky-500 ring-2 ring-sky-500/20 text-sky-950 shadow-xs'
-                        : 'bg-white/60 border-sky-200 text-slate-600 hover:bg-white'
-                    }`}
-                  >
-                    <span className="text-xs font-extrabold block">
-                      👥 団体でのご予約（要事前予約）
-                    </span>
-                    <span className="text-[11px] text-slate-500 block mt-0.5">
-                      団体バス・グループ・学校行事など
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setVisitPartyType('individual')}
-                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      visitPartyType === 'individual'
-                        ? 'bg-white border-emerald-500 ring-2 ring-emerald-500/20 text-emerald-950 shadow-xs'
-                        : 'bg-white/60 border-sky-200 text-slate-600 hover:bg-white'
-                    }`}
-                  >
-                    <span className="text-xs font-extrabold block">
-                      🚶 個人でのご来場（事前予約不要）
-                    </span>
-                    <span className="text-[11px] text-slate-500 block mt-0.5">
-                      当日は予約なしで直接ご入場いただけます
-                    </span>
-                  </button>
-                </div>
-
-                {visitPartyType === 'individual' && (
-                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 leading-relaxed">
-                    <strong>個人のお客様へ：</strong>
-                    サンメッセ日南は個人のご来場では事前予約は不要です。そのまま現地へお越しください！
-                    （※園内ラウンドカートの優先確約など事前手配をご希望の場合のみ、このまま次へお進みください）
-                  </div>
-                )}
               </div>
             )}
           </div>
@@ -386,93 +462,205 @@ export const BookingView: React.FC<BookingViewProps> = ({
           </div>
 
           {/* Slot Category Selection (Day / Sunset / Night) */}
-          <div className="space-y-2 pt-2 border-t border-slate-100">
-            <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-              <Clock className="w-4 h-4 text-sky-600" />
-              <span>3. ご希望の時間帯（昼・夕暮れ・夜）</span>
-            </label>
-
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => handleCategoryChange('day')}
-                className={`p-3 rounded-2xl border text-center transition-all flex flex-col items-center gap-1 cursor-pointer ${
-                  selectedCategory === 'day'
-                    ? 'border-sky-500 bg-sky-50 text-sky-950 ring-2 ring-sky-500/30 font-bold shadow-xs'
-                    : 'border-slate-200 text-slate-600 hover:bg-sky-50/40'
-                }`}
-              >
-                <Sun className="w-5 h-5 text-sky-500" />
-                <span className="text-xs font-bold">昼の部</span>
-                <span className="text-[10px] text-sky-700 font-bold">09:30〜15:30</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleCategoryChange('sunset')}
-                className={`p-3 rounded-2xl border text-center transition-all flex flex-col items-center gap-1 cursor-pointer ${
-                  selectedCategory === 'sunset'
-                    ? 'border-orange-500 bg-gradient-to-br from-orange-100 to-rose-100 text-orange-950 ring-2 ring-orange-500/30 font-bold shadow-xs'
-                    : 'border-slate-200 text-slate-600 hover:bg-orange-50/40'
-                }`}
-              >
-                <Sunset className="w-5 h-5 text-orange-600" />
-                <span className="text-xs font-bold">夕方サンセット</span>
-                <span className="text-[10px] text-rose-700 font-bold">16:00〜19:00</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleCategoryChange('night')}
-                className={`p-3 rounded-2xl border text-center transition-all flex flex-col items-center gap-1 cursor-pointer ${
-                  selectedCategory === 'night'
-                    ? 'border-indigo-600 bg-indigo-50 text-slate-900 ring-2 ring-indigo-600/30 font-bold shadow-xs'
-                    : 'border-slate-200 text-slate-600 hover:bg-indigo-50/40'
-                }`}
-              >
-                <Moon className="w-5 h-5 text-indigo-600" />
-                <span className="text-xs font-bold">夜の部</span>
-                <span className="text-[10px] text-indigo-700 font-bold">18:30〜21:30</span>
-              </button>
+          <div className="space-y-2.5 pt-2 border-t border-slate-100">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <Clock className="w-4 h-4 text-sky-600" />
+                <span>3. ご希望の時間帯（昼・夕暮れ・夜）</span>
+              </label>
+              <span className="text-[11px] font-semibold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full">
+                営業時間: {currentSpot.hours}
+              </span>
             </div>
 
-            {/* Time Slot List */}
-            <div className="pt-2 space-y-1.5">
-              <span className="text-[11px] text-slate-500 font-medium">利用枠を選択:</span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {timeSlotOptions[selectedCategory].map((slot, idx) => (
-                  <label
-                    key={idx}
-                    className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition-all ${
-                      selectedTimeRange === slot.range
-                        ? 'border-sky-500 bg-sky-50/70 ring-1 ring-sky-500 font-bold text-sky-900 shadow-xs'
-                        : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  {
+                    id: 'day' as SlotCategory,
+                    label: '昼の部',
+                    sub: '09:30〜15:30',
+                    icon: Sun,
+                    activeClass:
+                      'border-sky-500 bg-sky-50 text-sky-950 ring-2 ring-sky-500/30 font-bold shadow-xs',
+                    idleClass: 'border-slate-200 text-slate-600 hover:bg-sky-50/40',
+                    iconColor: 'text-sky-500',
+                    subColor: 'text-sky-700',
+                  },
+                  {
+                    id: 'sunset' as SlotCategory,
+                    label: '夕方サンセット',
+                    sub: '16:00〜19:00',
+                    icon: Sunset,
+                    activeClass:
+                      'border-orange-500 bg-gradient-to-br from-orange-100 to-rose-100 text-orange-950 ring-2 ring-orange-500/30 font-bold shadow-xs',
+                    idleClass: 'border-slate-200 text-slate-600 hover:bg-orange-50/40',
+                    iconColor: 'text-orange-600',
+                    subColor: 'text-rose-700',
+                  },
+                  {
+                    id: 'night' as SlotCategory,
+                    label: '夜の部',
+                    sub: '18:30〜21:30',
+                    icon: Moon,
+                    activeClass:
+                      'border-indigo-600 bg-indigo-50 text-slate-900 ring-2 ring-indigo-600/30 font-bold shadow-xs',
+                    idleClass: 'border-slate-200 text-slate-600 hover:bg-indigo-50/40',
+                    iconColor: 'text-indigo-600',
+                    subColor: 'text-indigo-700',
+                  },
+                ] as const
+              ).map((catItem) => {
+                const isOpen = isCategoryAvailable(rawSpot, catItem.id);
+                const isSelected = selectedCategory === catItem.id;
+                const Icon = catItem.icon;
+
+                return (
+                  <button
+                    key={catItem.id}
+                    type="button"
+                    onClick={() => handleCategoryChange(catItem.id)}
+                    className={`relative p-3 rounded-2xl border text-center transition-all flex flex-col items-center gap-1 cursor-pointer ${
+                      isSelected
+                        ? isOpen
+                          ? catItem.activeClass
+                          : 'border-rose-500 bg-rose-50/90 text-rose-950 ring-2 ring-rose-500/30 font-bold shadow-xs'
+                        : isOpen
+                        ? catItem.idleClass
+                        : 'border-dashed border-slate-300 bg-slate-50/80 text-slate-400 hover:bg-rose-50/40 hover:border-rose-300'
                     }`}
                   >
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="radio"
-                        name="timeSlot"
-                        checked={selectedTimeRange === slot.range}
-                        onChange={() => setSelectedTimeRange(slot.range)}
-                        className="text-sky-600 focus:ring-sky-500"
-                      />
-                      <span className="text-xs">{slot.range}</span>
-                    </div>
-                    <span className="text-[10px] text-slate-500">{slot.note}</span>
-                  </label>
-                ))}
+                    <Icon
+                      className={`w-5 h-5 ${
+                        isOpen ? catItem.iconColor : isSelected ? 'text-rose-600' : 'text-slate-400'
+                      }`}
+                    />
+                    <span className="text-xs font-bold">{catItem.label}</span>
+                    {isOpen ? (
+                      <span className={`text-[10px] font-bold ${catItem.subColor}`}>
+                        {catItem.sub}
+                      </span>
+                    ) : (
+                      <span
+                        className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded border ${
+                          isSelected
+                            ? 'bg-rose-600 text-white border-rose-600'
+                            : 'bg-rose-50 text-rose-700 border-rose-200'
+                        }`}
+                      >
+                        営業時間外
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Out of Hours Notice Banner */}
+            {!isCurrentSelectionAvailable && (
+              <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-300 flex items-start gap-2.5 text-xs">
+                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <div className="flex-1 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="px-2 py-0.5 rounded bg-rose-600 text-white font-extrabold text-[11px]">
+                      営業時間外
+                    </span>
+                    <span className="font-extrabold text-rose-950">
+                      選択中の時間帯はご利用いただけません
+                    </span>
+                  </div>
+                  <p className="text-rose-900 leading-relaxed">
+                    {currentSlotStatus.reason}（{currentSpot.name}の営業時間：{currentSpot.hours}）
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const fallback = getDefaultSlotForSpot(rawSpot);
+                        setSelectedCategory(fallback.category);
+                        setSelectedTimeRange(fallback.range);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-rose-100 text-rose-800 border border-rose-300 font-bold text-[11px] transition-colors cursor-pointer"
+                    >
+                      <span>営業中の時間帯（{CATEGORY_LABELS[getDefaultSlotForSpot(rawSpot).category]}）を選択</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Time Slot List */}
+            <div className="pt-1 space-y-1.5">
+              <span className="text-[11px] text-slate-500 font-medium">利用枠を選択:</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {timeSlotOptions[selectedCategory].map((slot, idx) => {
+                  const slotStatus = getSlotAvailability(rawSpot, selectedCategory, slot.range);
+                  const isSelected = selectedTimeRange === slot.range;
+
+                  return (
+                    <label
+                      key={idx}
+                      className={`flex items-center justify-between gap-2 p-3 rounded-xl border cursor-pointer transition-all ${
+                        isSelected
+                          ? slotStatus.available
+                            ? 'border-sky-500 bg-sky-50/70 ring-1 ring-sky-500 font-bold text-sky-900 shadow-xs'
+                            : 'border-rose-500 bg-rose-50/80 ring-1 ring-rose-500 font-bold text-rose-900 shadow-xs'
+                          : slotStatus.available
+                          ? 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
+                          : 'border-dashed border-rose-200 bg-rose-50/30 text-slate-400 hover:border-rose-300'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 shrink-0">
+                        <input
+                          type="radio"
+                          name="timeSlot"
+                          checked={isSelected}
+                          onChange={() => setSelectedTimeRange(slot.range)}
+                          className={
+                            slotStatus.available
+                              ? 'text-sky-600 focus:ring-sky-500'
+                              : 'text-rose-600 focus:ring-rose-500'
+                          }
+                        />
+                        <span className={`text-xs ${!slotStatus.available ? 'line-through' : ''}`}>
+                          {slot.range}
+                        </span>
+                      </div>
+                      {slotStatus.available ? (
+                        <span className="text-[10px] text-slate-500 text-right">{slot.note}</span>
+                      ) : (
+                        <span className="text-[10px] font-extrabold text-rose-700 bg-rose-100 border border-rose-200 px-1.5 py-0.5 rounded shrink-0">
+                          営業時間外
+                        </span>
+                      )}
+                    </label>
+                  );
+                })}
               </div>
             </div>
           </div>
 
-          <div className="pt-4 flex justify-end">
+          <div className="pt-4 flex flex-col items-end gap-1.5">
+            {!isCurrentSelectionAvailable && (
+              <p className="text-[11px] font-bold text-rose-600">
+                ※ 営業時間外のため予約へ進めません。営業中の時間帯を選択してください。
+              </p>
+            )}
             <button
               type="button"
+              disabled={!isCurrentSelectionAvailable}
               onClick={() => setStep(2)}
-              className="flex items-center gap-1.5 px-6 py-3 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm shadow-md transition-all"
+              className={`flex items-center gap-1.5 px-6 py-3 rounded-2xl font-bold text-sm shadow-md transition-all ${
+                isCurrentSelectionAvailable
+                  ? 'bg-sky-600 hover:bg-sky-700 text-white cursor-pointer'
+                  : 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
+              }`}
             >
-              <span>次へ：人数・オプション選択</span>
+              <span>
+                {isCurrentSelectionAvailable
+                  ? '次へ：人数・オプション選択'
+                  : '営業時間外（選択不可）'}
+              </span>
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
@@ -497,12 +685,10 @@ export const BookingView: React.FC<BookingViewProps> = ({
               <Info className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
               <div>
                 <span className="font-bold">
-                  {visitPartyType === 'group'
-                    ? '団体予約モード：代表者様による団体分のご予約'
-                    : '個人ご来場（任意手配）：当日は予約なしでも入場できます'}
+                  団体事前予約（代表者様による団体分のご予約）
                 </span>
                 <p className="text-[11px] text-sky-800/90 mt-0.5">
-                  個人での通常入場は事前予約不要です。団体様（15名以上等）は下のボタンから人数をまとめて設定できます。
+                  個人でのご来場は事前予約不要です。団体様（15名以上等）は下のボタンから人数をまとめて設定できます。
                 </p>
               </div>
             </div>
@@ -560,10 +746,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
                     <button
                       key={preset}
                       type="button"
-                      onClick={() => {
-                        setVisitPartyType('group');
-                        setAdultCount(preset);
-                      }}
+                      onClick={() => setAdultCount(preset)}
                       className={`px-2 py-0.5 rounded-md text-[11px] font-bold border transition-colors cursor-pointer ${
                         adultCount === preset
                           ? 'bg-sky-600 text-white border-sky-600'
@@ -575,10 +758,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
                   ))}
                   <button
                     type="button"
-                    onClick={() => {
-                      setVisitPartyType('group');
-                      setAdultCount((c) => c + 5);
-                    }}
+                    onClick={() => setAdultCount((c) => c + 5)}
                     className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100 cursor-pointer"
                   >
                     +5名
@@ -747,11 +927,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
                 <span>{currentSpot.name}</span>
               </span>
               <span className="text-[11px] font-bold text-sky-700 bg-sky-100 px-2 py-0.5 rounded">
-                {currentSpot?.reservationType === 'group_only'
-                  ? visitPartyType === 'group'
-                    ? '団体事前予約'
-                    : '個人・任意手配'
-                  : '事前予約'}
+                {currentSpot?.reservationType === 'group_only' ? '団体事前予約' : '事前予約'}
               </span>
             </div>
 

@@ -1,57 +1,34 @@
 import React, { useState } from 'react';
-import { OperationInfo, Reservation, NichinanSpot, CongestionLevel } from '../types';
+import { Reservation, NichinanSpot, CongestionLevel } from '../types';
 import { storageService } from '../services/storageService';
 import {
   ShieldCheck,
   Camera,
-  Clock,
   CheckCircle2,
-  AlertCircle,
   Users,
   LogOut,
   RefreshCw,
-  Sparkles,
-  ChevronRight,
-  Eye,
-  Calendar,
   Layers,
-  MapPin,
 } from 'lucide-react';
 
 interface AdminDashboardProps {
-  operationInfo: OperationInfo;
   reservations: Reservation[];
   spots: NichinanSpot[];
-  onUpdateOperation: (info: OperationInfo) => void;
   onOpenScanner: () => void;
   onLogout: () => void;
   onRefresh: () => void;
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
-  operationInfo,
   reservations,
   spots,
-  onUpdateOperation,
   onOpenScanner,
   onLogout,
   onRefresh,
 }) => {
-  const [generalNoticeInput, setGeneralNoticeInput] = useState<string>(operationInfo.generalNotice);
-  const [weatherInput, setWeatherInput] = useState<string>(operationInfo.weatherCondition);
   const [saveToast, setSaveToast] = useState<string>('');
   const [selectedSpotFilter, setSelectedSpotFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
-
-  const handleUpdateNotice = () => {
-    const updated = storageService.updateOperationInfo({
-      generalNotice: generalNoticeInput,
-      weatherCondition: weatherInput,
-    });
-    onUpdateOperation(updated);
-    setSaveToast('観光インフォメーションを更新しました');
-    setTimeout(() => setSaveToast(''), 3000);
-  };
 
   const handleUpdateCongestion = (spotId: string, level: CongestionLevel) => {
     storageService.updateSpotCongestion(spotId, level);
@@ -197,54 +174,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
             </div>
           ))}
-        </div>
-      </section>
-
-      {/* Tourism Info Edit Panel */}
-      <section className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-100 shadow-sm space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-amber-500" />
-            <h2 className="text-sm sm:text-base font-bold text-slate-800">
-              トップ案内メッセージ ＆ 天気コンディション編集
-            </h2>
-          </div>
-          <span className="text-xs text-slate-500">最終更新: {operationInfo.lastUpdated}</span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label className="text-xs text-slate-500 font-semibold block mb-1">
-              お知らせメッセージ（トップに表示）
-            </label>
-            <input
-              type="text"
-              value={generalNoticeInput}
-              onChange={(e) => setGeneralNoticeInput(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-800"
-            />
-          </div>
-
-          <div>
-            <label className="text-xs text-slate-500 font-semibold block mb-1">
-              天候・風速ステータス
-            </label>
-            <input
-              type="text"
-              value={weatherInput}
-              onChange={(e) => setWeatherInput(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-800"
-            />
-          </div>
-        </div>
-
-        <div className="flex justify-end pt-2">
-          <button
-            onClick={handleUpdateNotice}
-            className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition-colors"
-          >
-            設定を保存
-          </button>
         </div>
       </section>
 

@@ -75,48 +75,48 @@ export const HelpGuideModal: React.FC<HelpGuideModalProps> = ({
           </p>
 
           {/* Navigation Tabs */}
-          <div className="flex items-center gap-1.5 mt-4 overflow-x-auto pb-1 scrollbar-none">
+          <div className="flex flex-wrap items-center gap-1.5 mt-4">
             <button
               onClick={() => setActiveTab('basics')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                 activeTab === 'basics'
-                  ? 'bg-white text-sky-800 shadow-md scale-102'
+                  ? 'bg-white text-sky-800 shadow-md'
                   : 'bg-white/15 text-white hover:bg-white/25'
               }`}
             >
-              <Compass className="w-3.5 h-3.5" />
+              <Compass className="w-3.5 h-3.5 shrink-0" />
               <span>基本操作＆スポット探索</span>
             </button>
 
             <button
               onClick={() => setActiveTab('daynight')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                 activeTab === 'daynight'
-                  ? 'bg-white text-sky-800 shadow-md scale-102'
+                  ? 'bg-white text-sky-800 shadow-md'
                   : 'bg-white/15 text-white hover:bg-white/25'
               }`}
             >
-              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+              <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
               <span>昼と夜の切り替え</span>
             </button>
 
             <button
               onClick={() => setActiveTab('booking')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                 activeTab === 'booking'
-                  ? 'bg-white text-sky-800 shadow-md scale-102'
+                  ? 'bg-white text-sky-800 shadow-md'
                   : 'bg-white/15 text-white hover:bg-white/25'
               }`}
             >
-              <Ticket className="w-3.5 h-3.5 text-amber-300" />
+              <Ticket className="w-3.5 h-3.5 text-amber-300 shrink-0" />
               <span>事前予約＆QRチケット</span>
             </button>
 
             <button
               onClick={() => setActiveTab('faq')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                 activeTab === 'faq'
-                  ? 'bg-white text-sky-800 shadow-md scale-102'
+                  ? 'bg-white text-sky-800 shadow-md'
                   : 'bg-white/15 text-white hover:bg-white/25'
               }`}
             >
@@ -126,7 +126,7 @@ export const HelpGuideModal: React.FC<HelpGuideModalProps> = ({
         </div>
 
         {/* Modal Scrollable Body */}
-        <div className="p-5 sm:p-6 overflow-y-auto space-y-6 text-slate-700 text-sm">
+        <div className="flex-1 min-h-0 p-5 sm:p-6 overflow-y-auto space-y-6 text-slate-700 text-sm">
           {/* TAB 1: 基本操作 */}
           {activeTab === 'basics' && (
             <div className="space-y-4 animate-fade-in">
@@ -393,7 +393,7 @@ export const HelpGuideModal: React.FC<HelpGuideModalProps> = ({
                   受付管理コンソール（スタッフ専用）とは何ですか？
                 </div>
                 <p className="text-slate-600 pl-4 leading-relaxed">
-                  各観光施設・窓口のスタッフが、来場客のQRコードをカメラで高速読取照合し、混雑度をワンタップで更新するための専用機能です（暗証番号「1234」でテストログイン可能）。
+                  各観光施設・窓口のスタッフが、来場客のQRコードをカメラで高速読取照合し、混雑度をワンタップで更新するための専用機能です。
                 </p>
               </div>
             </div>
@@ -401,17 +401,11 @@ export const HelpGuideModal: React.FC<HelpGuideModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between shrink-0">
-          <div className="text-[11px] text-slate-500 hidden sm:flex items-center gap-1">
+        <div className="py-3 px-5 bg-slate-50 border-t border-slate-100 flex items-center justify-center shrink-0">
+          <div className="text-[11px] text-slate-500 flex items-center gap-1">
             <Sparkles className="w-3.5 h-3.5 text-amber-500" />
             <span>日南観光を安心・快適にお楽しみください</span>
           </div>
-          <button
-            onClick={onClose}
-            className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs shadow-md transition-colors"
-          >
-            閉じる
-          </button>
         </div>
       </div>
     </div>

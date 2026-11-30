@@ -276,7 +276,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
           <div className="flex gap-2">
             <input
               type="text"
-              placeholder="例: NCN-8821 または NCN-5192"
+              placeholder="例: NCN-5192 または NCN-1049"
               value={manualCode}
               onChange={(e) => setManualCode(e.target.value)}
               className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 font-mono"

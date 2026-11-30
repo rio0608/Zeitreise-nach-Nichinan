@@ -215,13 +215,8 @@ export default function App() {
         {/* VIEW 4: Admin / Staff Dashboard */}
         {currentView === 'admin' && (
           <AdminDashboard
-            operationInfo={operationInfo}
             reservations={reservations}
             spots={spots}
-            onUpdateOperation={(info) => {
-              setOperationInfo(info);
-              reloadData();
-            }}
             onOpenScanner={() => setIsQrScannerOpen(true)}
             onLogout={() => {
               setIsAdminLoggedIn(false);

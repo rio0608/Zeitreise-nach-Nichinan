@@ -477,24 +477,6 @@ export const nichinanSpotsData: NichinanSpot[] = [
 
 export const sampleReservations: Reservation[] = [
   {
-    id: 'NCN-20260903-8821',
-    ticketNumber: 'NCN-8821',
-    spotId: 'spot-sunmesse',
-    spotName: 'サンメッセ日南 入場＆園内カート確約チケット',
-    customerName: 'タナカ ソウタ',
-    phone: '090-1234-5678',
-    date: '2026-09-03',
-    slotCategory: 'sunset',
-    timeRange: '15:30 - 16:30',
-    adultCount: 2,
-    childCount: 0,
-    selectedOption: '入場＋園内ラウンドカート優先確約 (+800円)',
-    totalAmount: 2800,
-    paymentMethod: 'paypay',
-    status: 'valid',
-    bookedAt: '2026-09-02 14:20',
-  },
-  {
     id: 'NCN-20260903-5192',
     ticketNumber: 'NCN-5192',
     spotId: 'spot-obi-castle',

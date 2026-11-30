@@ -104,7 +104,7 @@ export const storageService = {
     } catch {
       // ignore
     }
-    return ['NCN-20260903-8821']; // default demo ticket
+    return [];
   },
 
   addReservation(reservation: Reservation): void {
