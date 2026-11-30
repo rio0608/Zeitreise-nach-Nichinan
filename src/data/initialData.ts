@@ -1,7 +1,7 @@
 import { NichinanSpot, OperationInfo, Reservation, ScenicSlide } from '../types';
 import sunmesseImg from '../assets/images/nichinan_sunmesse_moai_1793858000688.jpg';
 import udoShrineImg from '../assets/images/nichinan_udo_shrine_1793858000700.jpg';
-import obiCastleImg from '../assets/images/nichinan_obi_castle_1793858001513.jpg';
+import obiCastleImg from '../assets/images/obi_castle_town_real.jpg';
 import coastPhoenixImg from '../assets/images/nichinan_coast_phoenix_1793858002451.jpg';
 import michiNangoImg from '../assets/images/michi_nango_jacaranda_1793858496484.jpg';
 import inohaeValleyImg from '../assets/images/inohae_valley_moss_1793858496622.jpg';
@@ -10,6 +10,8 @@ import katsuoAburiImg from '../assets/images/nichinan_katsuo_aburi_1793858495425
 import aburatsuBarImg from '../assets/images/aburatsu_red_brick_bar_1793858494417.jpg';
 import nangoOnsenImg from '../assets/images/nango_seaside_onsen_1793858495731.jpg';
 import stargazingImg from '../assets/images/nichinan_stargazing_night_1793858495872.jpg';
+import carpRoadImg from '../assets/images/aburatsu_carp_road_real.jpg';
+import carpStationImg from '../assets/images/aburatsu_carp_station_real.jpg';
 
 export const initialOperationInfo: OperationInfo = {
   generalNotice: '本日も日南海岸は快晴。日中は青い海、夕暮れはマジックアワー、夜は満天の星と城下町ライトアップがお楽しみいただけます。',
@@ -97,6 +99,28 @@ export const nichinanDaytimeSlides: ScenicSlide[] = [
     imageUrl: horikawaCanalImg,
     tag: '映画ロケ地・歴史的石橋',
     highlight: '水面に映る石造りのアーチ橋と歴史ある木造町家が織りなす大正・昭和のノスタルジー',
+    requiresReservation: false,
+  },
+  {
+    id: 'slide-carp-road',
+    spotId: 'spot-carp-road',
+    title: 'カープ一本道（油津商店街）',
+    subTitle: '広島東洋カープ日南キャンプを彩る真っ赤な名物通り',
+    area: '油津駅・商店街エリア',
+    imageUrl: carpRoadImg,
+    tag: 'カープ聖地・街あるき',
+    highlight: 'JR油津駅から天福球場へ続く真っ赤な舗装通りと、カープフラッグ・商店街グルメ散策',
+    requiresReservation: false,
+  },
+  {
+    id: 'slide-carp-station',
+    spotId: 'spot-carp-station',
+    title: '油津駅（カープ油津駅）',
+    subTitle: '駅舎まるごと真っ赤に染まったカープ仕様の名物駅',
+    area: '油津駅・商店街エリア',
+    imageUrl: carpStationImg,
+    tag: '真っ赤な駅舎・聖地スポット',
+    highlight: 'カープカラーの赤い駅舎と「Carp 油津駅」ロゴ、カープ坊やが描かれた日南観光の人気撮影スポット',
     requiresReservation: false,
   },
   {
@@ -388,8 +412,8 @@ export const nichinanSpotsData: NichinanSpot[] = [
   },
   {
     id: 'spot-horikawa-canal',
-    name: '堀川運河 ＆ カープ一本道（油津）',
-    kana: 'ほりかわうんが',
+    name: '堀川運河 ＆ 乙姫橋（油津）',
+    kana: 'ほりかわうんが おとひめばし',
     category: 'sightseeing',
     categoryLabel: '歴史・運河',
     area: '油津港エリア',
@@ -397,14 +421,56 @@ export const nichinanSpotsData: NichinanSpot[] = [
     requiresReservation: false,
     daytimeHighlight: '飫肥杉の運搬のために江戸時代に開削された石造りの運河と堀川橋（乙姫橋）。映画のロケ地にもなった風情ある景色。',
     nighttimeHighlight: '夕暮れから夜にかけてガス灯風の街灯が水面に映り込み、しっとりとした情緒を醸し出します。',
-    description: '江戸初期に飫肥杉を運ぶために造られた歴史ある運河。近くの油津商店街は広島東洋カープの日南キャンプ地として赤い「カープ一本道」でも親しまれています。',
+    description: '江戸初期に飫肥杉を運ぶために造られた歴史ある石造りの運河と乙姫橋。運河沿いの木造町家やノスタルジックな橋の景観が人気の散策名所です。',
     hours: '終日自由散策（街灯点灯 日没〜22:00）',
-    address: '宮崎県日南市油津1丁目',
+    address: '宮崎県日南市油津1丁目（堀川運河沿い）',
     phone: '0987-31-1134',
     googleMapQuery: '堀川運河 日南市',
-    tags: ['石造り運河', 'カープ一本道', 'レトロ写真', 'ガス灯の灯り'],
+    tags: ['石造り運河', '乙姫橋', '映画ロケ地', 'ガス灯の灯り'],
     imageUrl: horikawaCanalImg,
     imageEmoji: '🛶',
+    currentCongestion: 'smooth',
+  },
+  {
+    id: 'spot-carp-road',
+    name: 'カープ一本道（油津商店街）',
+    kana: 'かーぷいっぽんみち あぶらつしょうてんがい',
+    category: 'sightseeing',
+    categoryLabel: '聖地巡礼・街あるき',
+    area: '油津駅・商店街エリア',
+    timeSuitability: ['day', 'sunset'],
+    requiresReservation: false,
+    daytimeHighlight: 'JR油津駅（カープ油津駅）から天福球場へと真っ赤に続く名物ストリート！フラッグや記念モニュメント、商店街グルメも楽しめます。',
+    nighttimeHighlight: '夕暮れ時は商店街の温かな灯りと赤い道路が調和し、油津らしい下町レトロな雰囲気に包まれます。',
+    description: '広島東洋カープの日南春季キャンプ地として全国からファンが訪れる油津名物「カープ一本道」。真っ赤に舗装された通り沿いにフラッグやご当地ショップが並びます。',
+    hours: '終日自由散策（商店街店舗 10:00〜18:00頃）',
+    address: '宮崎県日南市岩崎3丁目（油津商店街・カープ一本道）',
+    phone: '0987-31-1134',
+    googleMapQuery: 'カープ一本道 日南市油津',
+    tags: ['カープ一本道', 'カープ油津駅', '天福球場', '商店街散策'],
+    imageUrl: carpRoadImg,
+    imageEmoji: '⚾',
+    currentCongestion: 'smooth',
+  },
+  {
+    id: 'spot-carp-station',
+    name: '油津駅（カープ油津駅）',
+    kana: 'あぶらつえき かーぷあぶらつえき',
+    category: 'sightseeing',
+    categoryLabel: '駅舎・聖地スポット',
+    area: '油津駅・商店街エリア',
+    timeSuitability: ['day', 'sunset', 'night'],
+    requiresReservation: false,
+    daytimeHighlight: '青い空と南国のヤシの木に映える真っ赤な「Carp 油津駅」の駅舎！カープ坊やのペイントや赤いポストなど撮影スポットが満載です。',
+    nighttimeHighlight: '夕暮れから夜にかけて駅舎がライトアップされ、赤い外観と「Carp 油津駅」のロゴが鮮やかに浮かび上がります。',
+    description: '広島東洋カープの春季キャンプ地にちなみ、駅舎全体を鮮やかなカープカラーの赤に塗り替えたJR日南線の名物駅。カープ一本道や油津商店街への玄関口として多くの観光客が訪れます。',
+    hours: '終日自由見学（駅窓口 07:30 - 18:00頃）',
+    address: '宮崎県日南市岩崎3丁目107-3（JR油津駅）',
+    phone: '0987-31-1134',
+    googleMapQuery: '油津駅 宮崎県日南市',
+    tags: ['カープ油津駅', '赤い駅舎', 'カープ坊や', '写真スポット'],
+    imageUrl: carpStationImg,
+    imageEmoji: '🚉',
     currentCongestion: 'smooth',
   },
 ];

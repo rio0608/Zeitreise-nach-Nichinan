@@ -13,6 +13,16 @@ export interface HourlyForecastItem {
   weatherCode: number;
 }
 
+export interface DailyForecastItem {
+  date: string; // e.g. "2026-11-29"
+  weatherCode: number;
+  weatherText: string;
+  weatherCategory: 'clear' | 'partly_cloudy' | 'cloudy' | 'rain' | 'thunder' | 'fog';
+  tempMax: number;
+  tempMin: number;
+  popMax: number;
+}
+
 export interface SpotWeatherData {
   spotId: string;
   temperature: number;
@@ -28,6 +38,7 @@ export interface SpotWeatherData {
   dailyMax: number;
   dailyMin: number;
   hourly: HourlyForecastItem[];
+  daily: DailyForecastItem[];
   fetchedAt: string;
 }
 
@@ -245,7 +256,7 @@ export async function fetchSpotWeather(
   const coords = SPOT_COORDINATES[spotId] || { lat: 31.62, lng: 131.4 };
 
   try {
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lng}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&hourly=precipitation_probability,temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FTokyo`;
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lng}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&hourly=precipitation_probability,temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FTokyo&forecast_days=3`;
 
     const res = await fetch(url);
     if (!res.ok) {
@@ -311,6 +322,24 @@ export async function fetchSpotWeather(
       minute: '2-digit',
     });
 
+    // Build 3-day daily forecast
+    const dailyItems: DailyForecastItem[] = [];
+    if (daily?.time && Array.isArray(daily.time)) {
+      for (let d = 0; d < Math.min(3, daily.time.length); d++) {
+        const dCode = daily.weather_code?.[d] ?? weatherCode;
+        const dInterp = interpretWeatherCode(dCode, lang);
+        dailyItems.push({
+          date: daily.time[d],
+          weatherCode: dCode,
+          weatherText: dInterp.text,
+          weatherCategory: dInterp.category,
+          tempMax: Math.round((daily.temperature_2m_max?.[d] ?? temp + 3) * 10) / 10,
+          tempMin: Math.round((daily.temperature_2m_min?.[d] ?? temp - 4) * 10) / 10,
+          popMax: daily.precipitation_probability_max?.[d] ?? currentPop,
+        });
+      }
+    }
+
     const result: SpotWeatherData = {
       spotId,
       temperature: temp,
@@ -326,6 +355,7 @@ export async function fetchSpotWeather(
       dailyMax,
       dailyMin,
       hourly: hourlyItems,
+      daily: dailyItems,
       fetchedAt: nowFormatted,
     };
 
@@ -373,6 +403,23 @@ export function getRealisticFallbackWeather(
     lang
   );
 
+  const today = new Date();
+  const dailyItems: DailyForecastItem[] = [0, 1, 2].map((offset) => {
+    const d = new Date(today);
+    d.setDate(today.getDate() + offset);
+    const code = offset === 2 ? 2 : 1;
+    const interp = interpretWeatherCode(code, lang);
+    return {
+      date: d.toISOString().split('T')[0],
+      weatherCode: code,
+      weatherText: interp.text,
+      weatherCategory: interp.category,
+      tempMax: offset === 1 ? 21.5 : offset === 2 ? 20.0 : 22.0,
+      tempMin: offset === 1 ? 13.8 : offset === 2 ? 14.2 : 14.5,
+      popMax: offset === 0 ? 10 : offset === 1 ? 20 : 30,
+    };
+  });
+
   return {
     spotId,
     temperature: baseTemp,
@@ -388,6 +435,7 @@ export function getRealisticFallbackWeather(
     dailyMax: 22.0,
     dailyMin: 14.5,
     hourly: hourlyItems,
+    daily: dailyItems,
     fetchedAt: 'リアルタイム推定',
   };
 }

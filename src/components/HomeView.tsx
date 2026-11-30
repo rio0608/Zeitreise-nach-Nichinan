@@ -15,10 +15,8 @@ import {
   MapPin,
   Filter,
   CheckCircle2,
-  Ticket,
   ChevronRight,
   Info,
-  HelpCircle,
   Navigation,
   RotateCw,
   Locate,
@@ -356,72 +354,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
           onBookSpot={handleBookSpotFromSlide}
           currentLanguage={currentLanguage}
         />
-      </section>
-
-      {/* 2. Today's Nichinan Status & Notice Banner */}
-      <section className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 sm:p-6">
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-black text-sky-800 bg-sky-100 px-2.5 py-0.5 rounded-full">
-                {t.infoBadge}
-              </span>
-              <span className="text-xs text-slate-500">{t.infoUpdate}: {operationInfo.lastUpdated}</span>
-              {onOpenHelp && (
-                <button
-                  id="btn-home-help-guide"
-                  onClick={onOpenHelp}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 bg-sky-50 hover:bg-sky-100 px-2.5 py-0.5 rounded-full border border-sky-200 transition-colors ml-auto sm:ml-0 cursor-pointer"
-                >
-                  <HelpCircle className="w-3.5 h-3.5 text-sky-600" />
-                  <span>{t.infoHelpBtn}</span>
-                </button>
-              )}
-            </div>
-            <h2 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">
-              {operationInfo.featuredTheme}
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-2xl">
-              {operationInfo.generalNotice}
-            </p>
-          </div>
-
-          {/* Quick Info Badges */}
-          <div className="flex flex-row md:flex-col gap-2 shrink-0">
-            <div className="flex-1 md:flex-none p-3 rounded-2xl bg-amber-50 border border-amber-200/80 flex items-center gap-2.5">
-              <Sunset className="w-4 h-4 text-orange-600 shrink-0" />
-              <div>
-                <span className="text-[10px] text-amber-900 font-semibold block">{t.sunsetLabel}</span>
-                <span className="text-xs font-black text-amber-950">{operationInfo.sunsetTime} {t.sunsetSuffix}</span>
-              </div>
-            </div>
-
-            <div className="flex-1 md:flex-none p-3 rounded-2xl bg-indigo-50 border border-indigo-200/80 flex items-center gap-2.5">
-              <Moon className="w-4 h-4 text-indigo-600 shrink-0" />
-              <div>
-                <span className="text-[10px] text-indigo-900 font-semibold block">{t.stargazingLabel}</span>
-                <span className="text-xs font-black text-indigo-950">{operationInfo.stargazingForecast}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* My Ticket Quick Banner if exists */}
-        {hasMyTickets && (
-          <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs text-emerald-800 font-bold">
-              <Ticket className="w-4 h-4 text-emerald-600" />
-              <span>{t.ticketSavedNotice}</span>
-            </div>
-            <button
-              onClick={onOpenMyTickets}
-              className="text-xs text-sky-700 font-bold hover:underline flex items-center gap-1 cursor-pointer"
-            >
-              <span>{t.ticketViewBtn}</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
       </section>
 
       {/* 2.5 Model Course Auto-Suggestion Banner */}

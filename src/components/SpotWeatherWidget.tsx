@@ -38,7 +38,7 @@ export const SpotWeatherWidget: React.FC<SpotWeatherWidgetProps> = ({
   const [weather, setWeather] = useState<SpotWeatherData | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
-  const [isHourlyOpen, setIsHourlyOpen] = useState<boolean>(defaultExpanded);
+  const [isHourlyOpen, setIsHourlyOpen] = useState<boolean>(defaultExpanded || !compact);
 
   const t = UI_TRANSLATIONS[currentLanguage] || UI_TRANSLATIONS.ja;
 
@@ -102,9 +102,14 @@ export const SpotWeatherWidget: React.FC<SpotWeatherWidgetProps> = ({
 
   if (isLoading) {
     return compact ? (
-      <div className="flex items-center gap-1.5 text-xs text-slate-400 py-0.5">
-        <Sun className="w-3.5 h-3.5 text-amber-400 animate-spin" />
-        <span>{t.weatherTitle}...</span>
+      <div className="rounded-xl border border-sky-200 bg-white overflow-hidden shadow-2xs">
+        <div className="bg-sky-600 px-2.5 py-1 text-white text-[10px] font-black flex items-center gap-1.5">
+          <Sun className="w-3 h-3 text-amber-200 animate-spin" />
+          <span>{t.weatherShortLabel || '天気予報'}</span>
+        </div>
+        <div className="p-2.5 text-xs text-slate-400 animate-pulse">
+          {t.weatherTitle}...
+        </div>
       </div>
     ) : (
       <div className="p-3 rounded-xl bg-slate-50/90 border border-slate-200/80 flex items-center justify-between text-xs text-slate-500 animate-pulse">
@@ -128,49 +133,102 @@ export const SpotWeatherWidget: React.FC<SpotWeatherWidgetProps> = ({
       ? 'bg-amber-50 text-amber-800 border-amber-300 font-bold'
       : 'bg-emerald-50 text-emerald-800 border-emerald-200 font-semibold';
 
+  const isJa = currentLanguage === 'ja';
+
   if (compact) {
     return (
-      <div className="flex items-center justify-between gap-2 text-xs text-slate-700 py-0.5 tabular-nums">
-        <div className="flex items-center gap-1.5 min-w-0">
-          {renderWeatherIcon(weather.weatherCategory, 'w-4 h-4 shrink-0')}
-          <span className="font-bold text-slate-900">{weather.temperature}°C</span>
-          <span className="text-slate-600 truncate">{weather.weatherText}</span>
+      <div className="rounded-xl border border-sky-200 bg-white overflow-hidden shadow-2xs tabular-nums">
+        {/* Classic Weather Forecast Top Bar */}
+        <div className="bg-gradient-to-r from-sky-600 to-blue-600 px-2.5 py-1 text-white flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-[10px] font-black">
+            <span>🌤️</span>
+            <span>{isJa ? 'このスポットの天気予報' : t.weatherShortLabel || t.weatherTitle}</span>
+          </div>
+          <div className="text-[10px] font-bold text-sky-100 flex items-center gap-1">
+            <Umbrella className="w-3 h-3 text-sky-200" />
+            <span>
+              {t.weatherPop} {pop}%
+            </span>
+          </div>
         </div>
-        <div className="flex items-center gap-1 text-slate-600 shrink-0">
-          <Umbrella className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-          <span>{t.weatherPop}</span>
-          <span className="font-bold text-slate-900">{pop}%</span>
+
+        {/* Main Weather Forecast Row */}
+        <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-gradient-to-b from-sky-50/40 to-white">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-sky-50 border border-sky-100 flex items-center justify-center shrink-0">
+              {renderWeatherIcon(weather.weatherCategory, 'w-5 h-5')}
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-sm font-black text-slate-900">
+                  {Math.round(weather.temperature)}°C
+                </span>
+                <span className="text-[11px] font-extrabold text-sky-950 truncate">
+                  {weather.weatherText}
+                </span>
+              </div>
+              <div className="text-[10px] font-bold flex items-center gap-1">
+                <span className="text-rose-600">
+                  {isJa ? '最高' : 'H'} {Math.round(weather.dailyMax)}°
+                </span>
+                <span className="text-slate-300">/</span>
+                <span className="text-sky-600">
+                  {isJa ? '最低' : 'L'} {Math.round(weather.dailyMin)}°
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* 4-Slot Mini Hourly Forecast Strip (The 天気予報スタイル) */}
+          {weather.hourly && weather.hourly.length > 0 && (
+            <div className="flex items-center gap-1 shrink-0">
+              {weather.hourly.slice(0, 4).map((h: HourlyForecastItem, idx: number) => (
+                <div
+                  key={idx}
+                  className="px-1.5 py-1 rounded-md bg-slate-50 border border-slate-200/70 text-center min-w-[36px]"
+                >
+                  <p className="text-[9px] font-bold text-slate-500 leading-none">
+                    {idx === 0 && isJa ? '今' : `${h.time.split(':')[0]}時`}
+                  </p>
+                  <div className="my-0.5">{renderHourlyIcon(h.weatherCode)}</div>
+                  <p className="text-[10px] font-black text-slate-800 leading-none">
+                    {Math.round(h.temp)}°
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     );
   }
 
   return (
-    <div className="rounded-xl border border-sky-100 bg-gradient-to-br from-sky-50/60 via-white to-amber-50/40 p-3 text-xs shadow-xs transition-all">
-      {/* Top Header: Weather Title, Current Weather Icon & Live Info */}
-      <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-sky-100/70">
+    <div className="rounded-xl border border-sky-200 bg-white overflow-hidden text-xs shadow-xs transition-all">
+      {/* Classic Weather Broadcast Header Bar */}
+      <div className="bg-gradient-to-r from-sky-600 to-blue-600 px-3 py-2 text-white flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-1.5">
           <span className="text-sm">🌤️</span>
-          <span className="font-extrabold text-slate-800 text-xs">
+          <span className="font-black text-xs">
             {t.weatherTitle}
           </span>
-          <span className="text-[10px] text-slate-400 font-medium hidden sm:inline">
+          <span className="text-[10px] text-sky-100 font-medium hidden sm:inline">
             ({weather.fetchedAt})
           </span>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
           {/* Refresh button */}
           <button
             type="button"
             onClick={() => loadWeather(true)}
             disabled={isRefreshing}
-            className="p-1 rounded-md text-slate-400 hover:text-sky-700 hover:bg-sky-100/70 transition-colors cursor-pointer"
+            className="p-1 rounded-md text-sky-100 hover:text-white hover:bg-white/20 transition-colors cursor-pointer"
             title={t.weatherRefresh}
             aria-label={t.weatherRefresh}
           >
             <RefreshCw
-              className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-sky-600' : ''}`}
+              className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-white' : ''}`}
             />
           </button>
 
@@ -178,7 +236,7 @@ export const SpotWeatherWidget: React.FC<SpotWeatherWidgetProps> = ({
           <button
             type="button"
             onClick={() => setIsHourlyOpen(!isHourlyOpen)}
-            className="inline-flex items-center gap-0.5 text-[11px] font-bold text-sky-700 hover:text-sky-900 bg-sky-100/60 hover:bg-sky-100 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
+            className="inline-flex items-center gap-0.5 text-[11px] font-bold text-white bg-white/20 hover:bg-white/30 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
           >
             <span>{t.weatherDetailsToggle}</span>
             {isHourlyOpen ? (
@@ -190,12 +248,13 @@ export const SpotWeatherWidget: React.FC<SpotWeatherWidgetProps> = ({
         </div>
       </div>
 
+      <div className="p-3 bg-gradient-to-b from-sky-50/40 to-white">
       {/* Main Meteorological Metrics Grid */}
-      <div className="pt-2.5 pb-2 flex items-center justify-between gap-3 flex-wrap">
+      <div className="pb-2 flex items-center justify-between gap-3 flex-wrap">
         {/* Left: Weather condition & Temperature */}
         <div className="flex items-center gap-2.5">
-          <div className="p-1.5 rounded-xl bg-white border border-sky-200/80 shadow-inner shrink-0">
-            {renderWeatherIcon(weather.weatherCategory, 'w-6 h-6')}
+          <div className="p-1.5 rounded-xl bg-sky-50 border border-sky-200/80 shadow-inner shrink-0">
+            {renderWeatherIcon(weather.weatherCategory, 'w-7 h-7')}
           </div>
 
           <div>
@@ -203,17 +262,21 @@ export const SpotWeatherWidget: React.FC<SpotWeatherWidgetProps> = ({
               <span className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
                 {weather.temperature}°C
               </span>
-              <span className="text-[11px] font-bold text-slate-700">
+              <span className="text-[11px] font-extrabold text-sky-950">
                 {weather.weatherText}
               </span>
             </div>
-            <div className="text-[10px] text-slate-500 font-medium flex items-center gap-1.5">
-              <span>
+            <div className="text-[10px] font-bold flex items-center gap-1.5 flex-wrap">
+              <span className="text-slate-600 font-medium">
                 {t.weatherApparent} {weather.apparentTemperature}°C
               </span>
               <span className="text-slate-300">|</span>
-              <span>
-                {weather.dailyMin}° / {weather.dailyMax}°
+              <span className="text-rose-600">
+                {isJa ? '最高' : 'H'} {Math.round(weather.dailyMax)}°
+              </span>
+              <span className="text-slate-300">/</span>
+              <span className="text-sky-600">
+                {isJa ? '最低' : 'L'} {Math.round(weather.dailyMin)}°
               </span>
             </div>
           </div>
@@ -238,14 +301,18 @@ export const SpotWeatherWidget: React.FC<SpotWeatherWidgetProps> = ({
           </div>
 
           {/* Wind & Humidity Mini Block */}
-          <div className="p-1.5 rounded-xl bg-white/90 border border-slate-200/80 text-[10px] text-slate-600 space-y-0.5 min-w-[70px]">
+          <div className="p-1.5 rounded-xl bg-white/90 border border-slate-200/80 text-[10px] text-slate-600 space-y-0.5 min-w-[84px]">
             <div className="flex items-center gap-1">
               <Wind className="w-3 h-3 text-sky-500 shrink-0" />
-              <span className="font-semibold">{weather.windSpeedKmH} km/h</span>
+              <span className="font-semibold">
+                {t.weatherWind} {weather.windSpeedKmH} km/h
+              </span>
             </div>
             <div className="flex items-center gap-1">
               <Droplets className="w-3 h-3 text-teal-500 shrink-0" />
-              <span className="font-semibold">{weather.humidity}%</span>
+              <span className="font-semibold">
+                {t.weatherHumidity} {weather.humidity}%
+              </span>
             </div>
           </div>
         </div>
@@ -267,10 +334,10 @@ export const SpotWeatherWidget: React.FC<SpotWeatherWidgetProps> = ({
       {/* Expandable Upcoming Hourly Forecast Strip */}
       {isHourlyOpen && weather.hourly && weather.hourly.length > 0 && (
         <div className="mt-2.5 pt-2 border-t border-sky-100 space-y-1.5">
-          <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 px-0.5">
+          <div className="flex items-center justify-between text-[10px] font-bold text-slate-600 px-0.5">
             <span>{t.weatherHourly}</span>
-            <span className="text-[9px] text-slate-400 font-normal">
-              時間 / 気温 / 降水確率
+            <span className="text-[9px] text-slate-500 font-normal">
+              {t.weatherHourlyLegend || '時刻 / 予想気温 / 降水確率'}
             </span>
           </div>
 
@@ -299,6 +366,7 @@ export const SpotWeatherWidget: React.FC<SpotWeatherWidgetProps> = ({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };

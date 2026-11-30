@@ -41,20 +41,14 @@ export const storageService = {
       const data = localStorage.getItem(SPOTS_STORAGE_KEY);
       if (data) {
         const parsed: NichinanSpot[] = JSON.parse(data);
-        const merged = parsed.map((item) => {
-          const fresh = nichinanSpotsData.find((s) => s.id === item.id);
-          return fresh
+        const merged = nichinanSpotsData.map((fresh) => {
+          const cached = parsed.find((item) => item.id === fresh.id);
+          return cached
             ? {
-                ...item,
-                imageUrl: fresh.imageUrl || item.imageUrl,
-                requiresReservation: fresh.requiresReservation,
-                reservationType: fresh.reservationType,
-                reservationPriceAdult: fresh.reservationPriceAdult,
-                reservationPriceChild: fresh.reservationPriceChild,
-                reservationOptions: fresh.reservationOptions,
-                reservationOptionPrices: fresh.reservationOptionPrices,
+                ...fresh,
+                currentCongestion: cached.currentCongestion || fresh.currentCongestion,
               }
-            : item;
+            : fresh;
         });
         try {
           localStorage.setItem(SPOTS_STORAGE_KEY, JSON.stringify(merged));

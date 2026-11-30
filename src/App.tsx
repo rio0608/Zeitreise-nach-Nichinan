@@ -117,6 +117,7 @@ export default function App() {
       setSelectedBookingSpot(spot);
     }
     setCurrentView('booking');
+    window.scrollTo(0, 0);
   };
 
   // Handler for booking completed
@@ -143,15 +144,25 @@ export default function App() {
         onOpenAdmin={() => {
           if (isAdminLoggedIn) {
             setCurrentView('admin');
+            window.scrollTo(0, 0);
           } else {
             setIsAdminLoginOpen(true);
           }
         }}
-        onOpenMyTickets={() => setCurrentView('tickets')}
+        onOpenMyTickets={() => {
+          setCurrentView('tickets');
+          window.scrollTo(0, 0);
+        }}
         onOpenHelp={() => setIsHelpModalOpen(true)}
-        onOpenCourse={() => setCurrentView('course')}
+        onOpenCourse={() => {
+          setCurrentView('course');
+          window.scrollTo(0, 0);
+        }}
         myTicketCount={myReservations.filter((r) => r.status === 'valid').length}
-        onGoHome={() => setCurrentView('home')}
+        onGoHome={() => {
+          setCurrentView('home');
+          window.scrollTo(0, 0);
+        }}
         onGoToBooking={() => handleGoToBooking()}
         currentLanguage={currentLanguage}
         onSetLanguage={handleSetLanguage}
@@ -166,9 +177,15 @@ export default function App() {
             spots={spots}
             currentTheme={activeTheme}
             onGoToBooking={handleGoToBooking}
-            onOpenMyTickets={() => setCurrentView('tickets')}
+            onOpenMyTickets={() => {
+              setCurrentView('tickets');
+              window.scrollTo(0, 0);
+            }}
             onOpenHelp={() => setIsHelpModalOpen(true)}
-            onOpenCourse={() => setCurrentView('course')}
+            onOpenCourse={() => {
+              setCurrentView('course');
+              window.scrollTo(0, 0);
+            }}
             hasMyTickets={myReservations.length > 0}
             currentLanguage={currentLanguage}
           />

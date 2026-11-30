@@ -6,7 +6,6 @@ import {
   Sun,
   Sunset,
   Moon,
-  Compass,
   ChevronLeft,
   ChevronRight,
   MapPin,
@@ -38,17 +37,17 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
   const slides = useMemo(() => {
     if (slideCategoryFilter === 'day') {
       return allSlides.filter((s) =>
-        ['slide-sunmesse', 'slide-udo', 'slide-obi', 'slide-coast', 'slide-michi-nango', 'slide-inohae', 'slide-horikawa', 'slide-katsuo'].includes(s.id)
+        ['slide-sunmesse', 'slide-udo', 'slide-obi', 'slide-coast', 'slide-michi-nango', 'slide-inohae', 'slide-horikawa', 'slide-carp-road', 'slide-carp-station', 'slide-katsuo'].includes(s.id)
       );
     }
     if (slideCategoryFilter === 'sunset') {
       return allSlides.filter((s) =>
-        ['slide-sunmesse', 'slide-udo', 'slide-coast', 'slide-michi-nango', 'slide-obi', 'slide-horikawa', 'slide-aburatsu-bar', 'slide-nango-onsen'].includes(s.id)
+        ['slide-sunmesse', 'slide-udo', 'slide-coast', 'slide-michi-nango', 'slide-obi', 'slide-horikawa', 'slide-carp-road', 'slide-carp-station', 'slide-aburatsu-bar', 'slide-nango-onsen'].includes(s.id)
       );
     }
     if (slideCategoryFilter === 'night') {
       return allSlides.filter((s) =>
-        ['slide-aburatsu-bar', 'slide-nango-onsen', 'slide-stargazing', 'slide-obi', 'slide-horikawa'].includes(s.id)
+        ['slide-aburatsu-bar', 'slide-nango-onsen', 'slide-stargazing', 'slide-obi', 'slide-horikawa', 'slide-carp-station'].includes(s.id)
       );
     }
     return allSlides;
@@ -344,18 +343,10 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
               </div>
             </div>
 
-            {/* Bottom Controls Row: Dots + Weather Badge */}
-            <div className="mt-3.5 pt-2 border-t border-white/15 flex items-center justify-between gap-3">
-              {/* Live Weather Indicator */}
-              <div className="flex items-center gap-1.5 text-xs text-white/90 drop-shadow font-medium">
-                <Compass className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                <span className="truncate max-w-[200px] sm:max-w-none text-[11px] sm:text-xs">
-                  {weatherCondition}
-                </span>
-              </div>
-
+            {/* Bottom Controls Row: Slide Pagination Dots */}
+            <div className="mt-3.5 pt-2 border-t border-white/15 flex items-center justify-end gap-3">
               {/* Slide Thumbnail Dots (Interactive) */}
-              <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto max-w-[180px] sm:max-w-none">
+              <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto max-w-full">
                 {slides.map((s, idx) => (
                   <button
                     key={s.id}

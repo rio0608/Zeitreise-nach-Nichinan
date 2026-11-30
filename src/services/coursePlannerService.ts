@@ -74,6 +74,8 @@ export const SPOT_COORDINATES: Record<string, { lat: number; lng: number }> = {
   'spot-michi-nango': { lat: 31.523, lng: 131.385 },
   'spot-inohae-valley': { lat: 31.692, lng: 131.365 },
   'spot-horikawa-canal': { lat: 31.584, lng: 131.396 },
+  'spot-carp-road': { lat: 31.591, lng: 131.401 },
+  'spot-carp-station': { lat: 31.592, lng: 131.401 },
 };
 
 // Haversine distance in km

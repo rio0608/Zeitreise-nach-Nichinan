@@ -386,30 +386,86 @@ export const SPOT_TRANSLATIONS: Record<string, Record<'en' | 'zh', SpotTranslati
   },
   'spot-horikawa-canal': {
     en: {
-      name: 'Horikawa Canal & Carp Red Road (Aburatsu)',
+      name: 'Horikawa Canal & Otohime Bridge (Aburatsu)',
       categoryLabel: 'Historic Canal & Heritage',
       area: 'Aburatsu Port Area',
       description:
-        'A historical stone canal dug during the Edo period to transport Obi cedar logs, featuring the stone Otohime Bridge. Famous as a filming location and for the vibrant red Carp Road supporting the baseball team.',
+        'A historical stone canal dug during the Edo period to transport Obi cedar logs, featuring the stone-arched Otohime Bridge and nostalgic wooden townscapes used in classic films.',
       daytimeHighlight:
-        'Walk along the historic Edo-period stone canal, Otohime Bridge, and the cheerful red Carp Road celebrating the Hiroshima Toyo Carp spring camp!',
+        'Stroll along the historic Edo-period stone canal and Otohime Bridge lined with preserved timber townhouses!',
       nighttimeHighlight:
         'Vintage gas-style streetlights cast romantic reflections on the canal water at twilight.',
       hours: 'Open 24 hours (Street lamps light up from dusk to 22:00)',
-      tags: ['Stone Canal', 'Carp Baseball Road', 'Retro Photos', 'Gaslight Ambience'],
+      tags: ['Stone Canal', 'Otohime Bridge', 'Film Location', 'Gaslight Ambience'],
     },
     zh: {
-      name: '堀川运河与Carp一条街（油津）',
+      name: '堀川运河与乙姬桥（油津）',
       categoryLabel: '历史・石造运河',
       area: '油津港地区',
       description:
-        '江户时代为运送饫肥杉而开凿的石造运河与堀川桥（乙姬桥）。曾是知名电影取景地，邻近的油津商业街作为广岛东洋鲤鱼队春训基地，铺设了醒目的红色“Carp一条街”。',
+        '江户时代为运送饫肥杉而开凿的石造运河与堀川桥（乙姬桥）。运河沿岸保留着木造老屋，曾是知名电影取景地。',
       daytimeHighlight:
-        '漫步在江户初期的石砌运河与乙姬桥畔，打卡充满昭和情调的老街与鲜红色的鲤鱼队一条街！',
+        '漫步在江户初期的石砌运河与乙姬桥畔，感受充满大正・昭和怀旧情调的水岸风景！',
       nighttimeHighlight:
         '夕阳落入海港，复古煤气风街灯在静谧运河水面上投下温暖倒影，古意盎然。',
       hours: '全天自由漫步（街灯点亮时间：日落〜22:00）',
-      tags: ['石造古运河', '鲤鱼队红道', '复古摄影胜地', '复古煤气街灯'],
+      tags: ['石造古运河', '乙姬桥', '电影取景地', '复古煤气街灯'],
+    },
+  },
+  'spot-carp-road': {
+    en: {
+      name: 'Carp Red Road (Aburatsu Shopping Street)',
+      categoryLabel: 'Baseball Heritage & Town Walk',
+      area: 'Aburatsu Station & Shopping Street',
+      description:
+        'A vibrant crimson-paved walkway leading from JR Aburatsu Station (Carp Aburatsu Station) to Tenpuku Stadium, celebrating the Hiroshima Toyo Carp spring training camp with flags and local shops.',
+      daytimeHighlight:
+        'Walk the famous bright red Carp Road lined with baseball team flags, commemorative spots, and welcoming local eateries!',
+      nighttimeHighlight:
+        'At dusk, warm storefront lanterns harmonize with the crimson street for a charming downtown atmosphere.',
+      hours: 'Open 24 hours (Shops generally 10:00 - 18:00)',
+      tags: ['Carp Red Road', 'Carp Aburatsu Station', 'Tenpuku Stadium', 'Town Walk'],
+    },
+    zh: {
+      name: 'Carp一条街（油津商业街）',
+      categoryLabel: '棒球朝圣・老街漫步',
+      area: '油津站・商业街地区',
+      description:
+        '作为广岛东洋鲤鱼队日南春季集训地而闻名的人气景点。从JR油津站（Carp油津站）通往天福球场的街道铺成醒目的鲜红色，两侧飘扬着加油旗帜与特色店铺。',
+      daytimeHighlight:
+        '漫步在鲜红色的Carp一条街上打卡棒球纪念景观，顺道品尝油津商业街的当地小吃！',
+      nighttimeHighlight:
+        '黄昏时分，商业街温暖的店铺灯光与红色路面相映成趣，展现油津浓厚的人情风貌。',
+      hours: '全天自由漫步（商业街店铺约 10:00〜18:00）',
+      tags: ['Carp一条街', 'Carp油津站', '天福球场', '老街美食'],
+    },
+  },
+  'spot-carp-station': {
+    en: {
+      name: 'Aburatsu Station (Carp Aburatsu Station)',
+      categoryLabel: 'Station & Baseball Spot',
+      area: 'Aburatsu Station & Shopping Street Area',
+      description:
+        'A famous JR Nichinan Line station painted entirely in vibrant Hiroshima Toyo Carp crimson red to celebrate their spring training camp in Nichinan. Gateway to the Carp Red Road and Aburatsu Shopping Street.',
+      daytimeHighlight:
+        'Snap photos in front of the striking red "Carp Aburatsu Station" facade, Carp Boya mascot art, and tropical palm trees!',
+      nighttimeHighlight:
+        'After sunset, the crimson station building and bold "Carp" signage are brightly illuminated.',
+      hours: 'Open 24 hours (Ticket counter approx. 07:30 - 18:00)',
+      tags: ['Carp Aburatsu Station', 'Red Station', 'Carp Boya', 'Photo Spot'],
+    },
+    zh: {
+      name: '油津站（Carp油津站）',
+      categoryLabel: '红色车站・打卡名所',
+      area: '油津站・商业街地区',
+      description:
+        '为呼应广岛东洋鲤鱼队日南春季集训，整座车站涂装为鲜艳鲤鱼红的JR日南线人气车站。同时也是Carp一条街与油津商业街的起点。',
+      daytimeHighlight:
+        '蓝天与南国椰树映衬下的鲜红色“Carp 油津站”站舍，以及可爱的鲤鱼小子彩绘与红色邮筒等必拍打卡点！',
+      nighttimeHighlight:
+        '入夜后车站亮起灯光，红色建筑与“Carp 油津站”招牌显得格外醒目迷人。',
+      hours: '全天自由参观（窗口营业约 07:30 - 18:00）',
+      tags: ['Carp油津站', '红色车站', '鲤鱼小子', '拍照圣地'],
     },
   },
 };
@@ -533,17 +589,20 @@ export const UI_TRANSLATIONS: Record<string, Record<string, string>> = {
     langSearchPlaceholder: '言語を検索 (例: 韓国語, French, ไทย)',
     langNotFound: '該当する言語が見つかりません',
     // Weather
-    weatherTitle: '現地リアルタイム気象',
+    weatherTitle: 'この場所の天気予報',
+    weatherShortLabel: '天気予報',
+    weatherTodayLabel: '本日の天気予報',
     weatherAdviceTitle: '観光計画アドバイス',
     weatherTemp: '気温',
     weatherApparent: '体感',
     weatherPop: '降水確率',
     weatherWind: '風速',
     weatherHumidity: '湿度',
-    weatherHourly: 'このあとの推移',
+    weatherHourly: 'このあとの天気予報（時間別）',
+    weatherHourlyLegend: '時刻 / 予想気温 / 降水確率',
     weatherRefresh: '更新',
     weatherHighLow: '最高/最低',
-    weatherDetailsToggle: '詳細予報',
+    weatherDetailsToggle: '時間別の予報',
     // Favorites
     tabFavorites: 'お気に入り',
     addToFavorites: 'お気に入りに追加',
@@ -660,17 +719,20 @@ export const UI_TRANSLATIONS: Record<string, Record<string, string>> = {
     langMoreBtn: 'More',
     langSearchPlaceholder: 'Search language (e.g. Korean, Français...)',
     langNotFound: 'No matching language found',
-    weatherTitle: 'Local Spot Weather',
+    weatherTitle: 'Spot Weather Forecast',
+    weatherShortLabel: 'Weather',
+    weatherTodayLabel: "Today's Weather Forecast",
     weatherAdviceTitle: 'Tour Planning Advice',
     weatherTemp: 'Temp',
     weatherApparent: 'Feels like',
     weatherPop: 'Rain Chance',
     weatherWind: 'Wind',
     weatherHumidity: 'Humidity',
-    weatherHourly: 'Upcoming Hours',
+    weatherHourly: 'Hourly Weather Forecast',
+    weatherHourlyLegend: 'Time / Temp / Rain %',
     weatherRefresh: 'Refresh',
     weatherHighLow: 'High/Low',
-    weatherDetailsToggle: 'Forecast Details',
+    weatherDetailsToggle: 'Hourly Forecast',
     tabFavorites: 'Favorites',
     addToFavorites: 'Add to Favorites',
     removeFromFavorites: 'Remove from Favorites',
@@ -786,17 +848,20 @@ export const UI_TRANSLATIONS: Record<string, Record<string, string>> = {
     langMoreBtn: '其他语言',
     langSearchPlaceholder: '搜索语言（如：韩语、日语、French）',
     langNotFound: '未找到匹配的语言',
-    weatherTitle: '景点实时天气',
+    weatherTitle: '景点天气预报',
+    weatherShortLabel: '天气预报',
+    weatherTodayLabel: '今日天气预报',
     weatherAdviceTitle: '出行规划建议',
     weatherTemp: '气温',
     weatherApparent: '体感',
     weatherPop: '降水概率',
     weatherWind: '风速',
     weatherHumidity: '湿度',
-    weatherHourly: '后续时段天气',
+    weatherHourly: '分时段天气预报',
+    weatherHourlyLegend: '时间 / 预报气温 / 降水概率',
     weatherRefresh: '刷新',
     weatherHighLow: '最高/最低',
-    weatherDetailsToggle: '详细预报',
+    weatherDetailsToggle: '分时预报',
     tabFavorites: '我的收藏',
     addToFavorites: '加入收藏',
     removeFromFavorites: '取消收藏',

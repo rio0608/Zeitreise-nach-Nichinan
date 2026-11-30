@@ -170,7 +170,13 @@ export function calculateLiveCongestion(
       baseCrowd = 25;
       defaultReason = '日中は比較的落ち着いており、館内見学や入浴の混雑はありません。';
     }
-  } else if (spotId === 'spot-obi-castle' || spotId === 'spot-horikawa-canal' || spotId === 'spot-michi-nango') {
+  } else if (
+    spotId === 'spot-obi-castle' ||
+    spotId === 'spot-horikawa-canal' ||
+    spotId === 'spot-carp-road' ||
+    spotId === 'spot-carp-station' ||
+    spotId === 'spot-michi-nango'
+  ) {
     peakType = 'afternoon_history';
     // Afternoon: 12:30 ~ 16:30
     if (currentHour >= 12.5 && currentHour <= 16) {

@@ -72,6 +72,15 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
   // Copy notification state
   const [isCopied, setIsCopied] = useState<boolean>(false);
 
+  // Ensure model course screen always opens at the very top
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    const rafId = requestAnimationFrame(() => {
+      window.scrollTo(0, 0);
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, []);
+
   // Toggle preference helper
   const handleTogglePreference = (pref: TripPreference) => {
     if (preferences.includes(pref)) {
