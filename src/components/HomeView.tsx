@@ -73,6 +73,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [onlyReservationRequired, setOnlyReservationRequired] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const spotResultsRef = React.useRef<HTMLDivElement | null>(null);
+
+  const scrollToSpotResults = useCallback(() => {
+    window.setTimeout(() => {
+      spotResultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  }, []);
 
   const handleResetFilters = useCallback(() => {
     setOnlyFavorites(false);
@@ -178,6 +185,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       text: `出発地を「${preset.name}」に設定しました。各スポットへの距離・移動時間を計算しています。`,
     });
     setSortBy('nearest');
+    scrollToSpotResults();
   };
 
   // Clear location
@@ -494,6 +502,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onClick={() => {
               setOnlyFavorites(false);
               setTimeFilter('all');
+              scrollToSpotResults();
             }}
             className={`flex-1 min-w-[calc(33%-6px)] sm:min-w-0 py-2 px-2.5 sm:px-3 rounded-xl text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer ${
               !onlyFavorites && timeFilter === 'all'
@@ -508,6 +517,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onClick={() => {
               setOnlyFavorites(false);
               setTimeFilter('day');
+              scrollToSpotResults();
             }}
             className={`flex-1 min-w-[calc(33%-6px)] sm:min-w-0 py-2 px-2.5 sm:px-3 rounded-xl text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer ${
               !onlyFavorites && timeFilter === 'day'
@@ -527,6 +537,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onClick={() => {
               setOnlyFavorites(false);
               setTimeFilter('sunset');
+              scrollToSpotResults();
             }}
             className={`flex-1 min-w-[calc(33%-6px)] sm:min-w-0 py-2 px-2.5 sm:px-3 rounded-xl text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer ${
               !onlyFavorites && timeFilter === 'sunset'
@@ -546,6 +557,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onClick={() => {
               setOnlyFavorites(false);
               setTimeFilter('night');
+              scrollToSpotResults();
             }}
             className={`flex-1 min-w-[calc(45%-6px)] sm:min-w-0 py-2 px-2.5 sm:px-3 rounded-xl text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer ${
               !onlyFavorites && timeFilter === 'night'
@@ -562,6 +574,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onClick={() => {
               setOnlyFavorites(true);
               setTimeFilter('all');
+              scrollToSpotResults();
             }}
             className={`flex-1 min-w-[calc(45%-6px)] sm:min-w-0 py-2 px-2.5 sm:px-3 rounded-xl text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer ${
               onlyFavorites
@@ -602,7 +615,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
             ].map((cat) => (
               <button
                 key={cat.id}
-                onClick={() => setSelectedCategory(cat.id)}
+                onClick={() => {
+                  setSelectedCategory(cat.id);
+                  scrollToSpotResults();
+                }}
                 className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors shrink-0 cursor-pointer ${
                   selectedCategory === cat.id
                     ? 'bg-sky-600 text-white font-bold'
@@ -620,7 +636,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <input
                 type="checkbox"
                 checked={onlyReservationRequired}
-                onChange={(e) => setOnlyReservationRequired(e.target.checked)}
+                onChange={(e) => {
+                  setOnlyReservationRequired(e.target.checked);
+                  if (e.target.checked) scrollToSpotResults();
+                }}
                 className="rounded border-slate-300 text-amber-600 focus:ring-amber-500 w-4 h-4 cursor-pointer"
               />
               <span className="text-amber-800">{t.reservationOnly}</span>
@@ -635,9 +654,26 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   placeholder={t.searchPlaceholder}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      scrollToSpotResults();
+                    }
+                  }}
                   className="pl-7 pr-2.5 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500 w-full sm:w-44"
                 />
               </div>
+
+              <button
+                id="btn-spot-search-go"
+                type="button"
+                onClick={scrollToSpotResults}
+                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
+                title="検索結果へ移動"
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span>{currentLanguage === 'ja' ? '検索' : currentLanguage === 'zh' ? '搜索' : 'Go'}</span>
+              </button>
 
               <button
                 id="btn-spot-search-reset"
@@ -708,7 +744,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
             <button
               type="button"
-              onClick={() => setCongestionFilter('all')}
+              onClick={() => {
+                setCongestionFilter('all');
+                scrollToSpotResults();
+              }}
               className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 congestionFilter === 'all'
                   ? 'bg-slate-900 text-amber-300 shadow-sm'
@@ -720,7 +759,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
             <button
               type="button"
-              onClick={() => setCongestionFilter(congestionFilter === 'smooth' ? 'all' : 'smooth')}
+              onClick={() => {
+                setCongestionFilter(congestionFilter === 'smooth' ? 'all' : 'smooth');
+                scrollToSpotResults();
+              }}
               className={`px-3 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                 congestionFilter === 'smooth'
                   ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-300'
@@ -733,7 +775,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
             <button
               type="button"
-              onClick={() => setCongestionFilter(congestionFilter === 'moderate' ? 'all' : 'moderate')}
+              onClick={() => {
+                setCongestionFilter(congestionFilter === 'moderate' ? 'all' : 'moderate');
+                scrollToSpotResults();
+              }}
               className={`px-3 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                 congestionFilter === 'moderate'
                   ? 'bg-amber-500 text-slate-950 shadow-sm ring-2 ring-amber-300'
@@ -746,7 +791,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
             <button
               type="button"
-              onClick={() => setCongestionFilter(congestionFilter === 'busy' ? 'all' : 'busy')}
+              onClick={() => {
+                setCongestionFilter(congestionFilter === 'busy' ? 'all' : 'busy');
+                scrollToSpotResults();
+              }}
               className={`px-3 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                 congestionFilter === 'busy'
                   ? 'bg-rose-600 text-white shadow-sm ring-2 ring-rose-300'
@@ -906,7 +954,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <div className="inline-flex rounded-lg bg-white/90 p-0.5 border border-amber-300">
                 <button
                   type="button"
-                  onClick={() => setSortBy('default')}
+                  onClick={() => {
+                    setSortBy('default');
+                    scrollToSpotResults();
+                  }}
                   className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
                     sortBy === 'default'
                       ? 'bg-amber-400 text-slate-950 shadow-2xs'
@@ -923,6 +974,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     } else {
                       setSortBy('nearest');
                     }
+                    scrollToSpotResults();
                   }}
                   className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
                     sortBy === 'nearest'
@@ -935,7 +987,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSortBy('least_crowded')}
+                  onClick={() => {
+                    setSortBy('least_crowded');
+                    scrollToSpotResults();
+                  }}
                   className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
                     sortBy === 'least_crowded'
                       ? 'bg-amber-400 text-slate-950 shadow-2xs'
@@ -952,6 +1007,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
               {t.displayCount} <strong className="text-slate-950 font-extrabold">{filteredSpots.length}</strong> / {spots.length} {t.itemsCount}
             </span>
           </div>
+        </div>
+
+        {/* Anchor Target for Smooth Scroll to Filtered Spot Results */}
+        <div
+          id="spot-results-anchor"
+          ref={spotResultsRef}
+          className="scroll-mt-28 sm:scroll-mt-24 pt-1 flex items-center justify-between gap-2 text-xs"
+        >
+          <span className="font-bold text-slate-700 flex items-center gap-1.5">
+            <MapPin className="w-3.5 h-3.5 text-sky-600" />
+            <span>
+              {t.matchingCount}{' '}
+              <strong className="text-sky-700 font-extrabold text-sm">{filteredSpots.length}</strong>{' '}
+              {t.itemsCount}
+            </span>
+          </span>
         </div>
 
         {/* Active Bookmarked Spots Filtered View Banner */}

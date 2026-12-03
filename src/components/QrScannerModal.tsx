@@ -35,6 +35,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   const [cameraActive, setCameraActive] = useState<boolean>(false);
   const [isStartingCamera, setIsStartingCamera] = useState<boolean>(false);
   const [cameraError, setCameraError] = useState<string>('');
+  const [frameDetectedFlash, setFrameDetectedFlash] = useState<boolean>(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -72,6 +73,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
     }
     setCameraActive(false);
     setIsStartingCamera(false);
+    setFrameDetectedFlash(false);
   }, []);
 
   const startCamera = useCallback(async () => {
@@ -96,11 +98,15 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
       let stream: MediaStream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' } },
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
           audio: false,
         });
       } catch {
-        // Fallback for devices/desktops where environment facingMode constraint fails
+        // Fallback for devices/desktops where ideal constraints fail
         stream = await navigator.mediaDevices.getUserMedia({
           video: true,
           audio: false,
@@ -157,8 +163,8 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
 
       try {
         const parsed = JSON.parse(codeOrPayload);
-        if (parsed.ticket) searchTicketNum = parsed.ticket;
-        if (parsed.id) searchId = parsed.id;
+        if (parsed.ticket) searchTicketNum = String(parsed.ticket).trim();
+        if (parsed.id) searchId = String(parsed.id).trim();
       } catch {
         // plain text string code
       }
@@ -191,6 +197,13 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
       const updated = storageService.updateReservationStatus(target.id, 'used');
       if (updated) {
         playSuccessChime();
+        if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+          try {
+            navigator.vibrate(120);
+          } catch {
+            // ignore
+          }
+        }
         setScanResult({
           status: 'success',
           reservation: updated,
@@ -202,38 +215,93 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
     [onScanSuccess]
   );
 
-  // Real-time QR code detection loop on live camera frames
+  // Real-time QR code detection specifically focused on the center reticle frame (枠内)
   useEffect(() => {
     if (!isOpen || !cameraActive) return;
 
-    const scanFrame = () => {
+    type NativeBarcodeDetector = {
+      detect: (source: ImageBitmapSource) => Promise<Array<{ rawValue?: string }>>;
+    };
+    const BarcodeDetectorCtor = (
+      window as unknown as {
+        BarcodeDetector?: new (opts?: { formats?: string[] }) => NativeBarcodeDetector;
+      }
+    ).BarcodeDetector;
+    const detector = BarcodeDetectorCtor
+      ? new BarcodeDetectorCtor({ formats: ['qr_code'] })
+      : null;
+
+    let isScanning = false;
+
+    const handleDecodedValue = (raw: string) => {
+      const now = Date.now();
+      const prev = lastDecodedRef.current;
+      if (!prev || prev.value !== raw || now - prev.at > 2500) {
+        lastDecodedRef.current = { value: raw, at: now };
+        setFrameDetectedFlash(true);
+        window.setTimeout(() => setFrameDetectedFlash(false), 700);
+        processTicketVerification(raw);
+      }
+    };
+
+    const scanFrame = async () => {
+      if (isScanning) return;
       const video = videoRef.current;
       const canvas = canvasRef.current;
       if (!video || !canvas) return;
       if (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) return;
 
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      if (!ctx) return;
+      isScanning = true;
+      try {
+        const vw = video.videoWidth;
+        const vh = video.videoHeight;
 
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const code = jsQR(imageData.data, imageData.width, imageData.height, {
-        inversionAttempts: 'attemptBoth',
-      });
+        // Crop strictly to the center reticle region (~68% of shorter dimension, covering the visible frame)
+        const roiSize = Math.max(120, Math.round(Math.min(vw, vh) * 0.72));
+        const sx = Math.max(0, Math.round((vw - roiSize) / 2));
+        const sy = Math.max(0, Math.round((vh - roiSize) / 2));
+        // Normalize analysis canvas size to improve jsQR detection on both small and dense QR codes
+        const targetSize = Math.min(640, Math.max(420, roiSize));
 
-      if (code && code.data) {
-        const now = Date.now();
-        const prev = lastDecodedRef.current;
-        if (!prev || prev.value !== code.data || now - prev.at > 2500) {
-          lastDecodedRef.current = { value: code.data, at: now };
-          processTicketVerification(code.data);
+        canvas.width = targetSize;
+        canvas.height = targetSize;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) return;
+
+        ctx.drawImage(video, sx, sy, roiSize, roiSize, 0, 0, targetSize, targetSize);
+
+        // 1) Try native hardware-accelerated BarcodeDetector on the center frame first if supported
+        if (detector) {
+          try {
+            const barcodes = await detector.detect(canvas);
+            const hit = barcodes.find((b) => Boolean(b.rawValue));
+            if (hit?.rawValue) {
+              handleDecodedValue(hit.rawValue);
+              return;
+            }
+          } catch {
+            // Fall through to jsQR
+          }
         }
+
+        // 2) Run jsQR on the cropped center frame (枠内)
+        const imageData = ctx.getImageData(0, 0, targetSize, targetSize);
+        const code = jsQR(imageData.data, imageData.width, imageData.height, {
+          inversionAttempts: 'attemptBoth',
+        });
+
+        if (code && code.data) {
+          handleDecodedValue(code.data);
+        }
+      } finally {
+        isScanning = false;
       }
     };
 
-    const intervalId = window.setInterval(scanFrame, 220);
+    const intervalId = window.setInterval(() => {
+      void scanFrame();
+    }, 150);
+
     return () => window.clearInterval(intervalId);
   }, [isOpen, cameraActive, processTicketVerification]);
 
@@ -362,18 +430,26 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
 
           {cameraActive ? (
             <>
-              {/* Scan target reticle overlay */}
+              {/* Scan target reticle overlay (matches center cropped scan region) */}
               <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-                <div className="w-40 h-40 sm:w-48 sm:h-48 border-2 border-sky-400/80 rounded-2xl relative">
-                  <div className="absolute top-0 left-0 w-4 h-4 border-t-4 border-l-4 border-cyan-300 -mt-1 -ml-1 rounded-tl" />
-                  <div className="absolute top-0 right-0 w-4 h-4 border-t-4 border-r-4 border-cyan-300 -mt-1 -mr-1 rounded-tr" />
-                  <div className="absolute bottom-0 left-0 w-4 h-4 border-b-4 border-l-4 border-cyan-300 -mb-1 -ml-1 rounded-bl" />
-                  <div className="absolute bottom-0 right-0 w-4 h-4 border-b-4 border-r-4 border-cyan-300 -mb-1 -mr-1 rounded-br" />
-                  <div className="w-full h-0.5 bg-cyan-400/80 absolute top-1/2 -translate-y-1/2 animate-pulse shadow-[0_0_8px_#38bdf8]" />
+                <div
+                  className={`w-44 h-44 sm:w-52 sm:h-52 border-2 rounded-2xl relative transition-all duration-200 ${
+                    frameDetectedFlash
+                      ? 'border-emerald-400 bg-emerald-400/15 scale-105 shadow-[0_0_24px_rgba(52,211,153,0.75)]'
+                      : 'border-sky-400/85'
+                  }`}
+                >
+                  <div className="absolute top-0 left-0 w-5 h-5 border-t-4 border-l-4 border-cyan-300 -mt-1 -ml-1 rounded-tl" />
+                  <div className="absolute top-0 right-0 w-5 h-5 border-t-4 border-r-4 border-cyan-300 -mt-1 -mr-1 rounded-tr" />
+                  <div className="absolute bottom-0 left-0 w-5 h-5 border-b-4 border-l-4 border-cyan-300 -mb-1 -ml-1 rounded-bl" />
+                  <div className="absolute bottom-0 right-0 w-5 h-5 border-b-4 border-r-4 border-cyan-300 -mb-1 -mr-1 rounded-br" />
+                  <div className="w-full h-0.5 bg-cyan-400/90 absolute top-1/2 -translate-y-1/2 animate-pulse shadow-[0_0_8px_#38bdf8]" />
                 </div>
               </div>
-              <div className="absolute bottom-2 inset-x-0 text-center text-[11px] text-white/95 bg-black/55 py-1 px-2">
-                カメラ起動中：お客様のQRコードを枠に合わせてください
+              <div className="absolute bottom-2 inset-x-0 text-center text-[11px] text-white/95 bg-black/60 py-1 px-2">
+                {frameDetectedFlash
+                  ? '✓ 枠内のQRコードを読み取りました！'
+                  : '枠内にQRコードを合わせると自動でスキャンします'}
               </div>
             </>
           ) : (

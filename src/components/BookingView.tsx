@@ -49,6 +49,36 @@ const CATEGORY_LABELS: Record<SlotCategory, string> = {
   night: '夜の部',
 };
 
+const getLocalDateStr = (d: Date = new Date()): string => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+const getTomorrowDateStr = (): string => {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return getLocalDateStr(d);
+};
+
+const isSlotTimePassed = (selectedDate: string, range: string): boolean => {
+  const todayStr = getLocalDateStr();
+  if (selectedDate !== todayStr) return false;
+
+  const startPart = range.split('-')[0]?.trim();
+  if (!startPart) return false;
+  const [hStr, mStr] = startPart.split(':');
+  const startH = parseInt(hStr, 10);
+  const startM = parseInt(mStr, 10);
+  if (Number.isNaN(startH) || Number.isNaN(startM)) return false;
+
+  const now = new Date();
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const slotStartMinutes = startH * 60 + startM;
+  return nowMinutes >= slotStartMinutes;
+};
+
 const isCategoryAvailable = (spot: NichinanSpot | undefined, cat: SlotCategory): boolean => {
   if (!spot) return true;
   return spot.timeSuitability.includes(cat);
@@ -57,9 +87,19 @@ const isCategoryAvailable = (spot: NichinanSpot | undefined, cat: SlotCategory):
 const getSlotAvailability = (
   spot: NichinanSpot | undefined,
   cat: SlotCategory,
-  range: string
-): { available: boolean; reason?: string } => {
-  if (!spot) return { available: true };
+  range: string,
+  selectedDate?: string
+): { available: boolean; isPast?: boolean; reason?: string } => {
+  if (!spot) {
+    if (selectedDate && isSlotTimePassed(selectedDate, range)) {
+      return {
+        available: false,
+        isPast: true,
+        reason: '開始時刻を過ぎているため本日は選択できません',
+      };
+    }
+    return { available: true };
+  }
 
   if (!spot.timeSuitability.includes(cat)) {
     return {
@@ -131,26 +171,60 @@ const getSlotAvailability = (
       break;
   }
 
+  if (selectedDate && isSlotTimePassed(selectedDate, range)) {
+    return {
+      available: false,
+      isPast: true,
+      reason: '開始時刻を過ぎているため本日は選択できません',
+    };
+  }
+
   return { available: true };
+};
+
+const hasCategoryOpenSlotOnDate = (
+  spot: NichinanSpot | undefined,
+  cat: SlotCategory,
+  selectedDate: string
+): boolean => {
+  if (!isCategoryAvailable(spot, cat)) return false;
+  return TIME_SLOT_OPTIONS[cat].some(
+    (s) => getSlotAvailability(spot, cat, s.range, selectedDate).available
+  );
 };
 
 const getDefaultSlotForCategory = (
   spot: NichinanSpot | undefined,
-  cat: SlotCategory
+  cat: SlotCategory,
+  selectedDate?: string
 ): string => {
   const slots = TIME_SLOT_OPTIONS[cat];
-  const firstOpen = slots.find((s) => getSlotAvailability(spot, cat, s.range).available);
+  const firstOpen = slots.find(
+    (s) => getSlotAvailability(spot, cat, s.range, selectedDate).available
+  );
   return (firstOpen || slots[0]).range;
 };
 
 const getDefaultSlotForSpot = (
-  spot: NichinanSpot | undefined
+  spot: NichinanSpot | undefined,
+  selectedDate?: string
 ): { category: SlotCategory; range: string } => {
   const order: SlotCategory[] = ['day', 'sunset', 'night'];
+  if (selectedDate) {
+    const firstWithFutureSlot = order.find((cat) =>
+      hasCategoryOpenSlotOnDate(spot, cat, selectedDate)
+    );
+    if (firstWithFutureSlot) {
+      return {
+        category: firstWithFutureSlot,
+        range: getDefaultSlotForCategory(spot, firstWithFutureSlot, selectedDate),
+      };
+    }
+  }
   const firstCat = order.find((cat) => isCategoryAvailable(spot, cat)) || 'day';
   return {
     category: firstCat,
-    range: getDefaultSlotForCategory(spot, firstCat),
+    range: getDefaultSlotForCategory(spot, firstCat, selectedDate),
   };
 };
 
@@ -179,15 +253,15 @@ export const BookingView: React.FC<BookingViewProps> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [step]);
 
-  // Form states
-  const todayStr = new Date().toISOString().split('T')[0];
+  // Form states (using local timezone YYYY-MM-DD so today's cutoffs match local time)
+  const todayStr = getLocalDateStr();
   const [selectedSpotId, setSelectedSpotId] = useState<string>(
     initialSpot?.id || bookableSpots[0]?.id || 'spot-sunmesse'
   );
   const rawSpot = bookableSpots.find((s) => s.id === selectedSpotId) || bookableSpots[0];
   const currentSpot = getLocalizedSpot(rawSpot, currentLanguage);
 
-  const initialDefaultSlot = getDefaultSlotForSpot(rawSpot);
+  const initialDefaultSlot = getDefaultSlotForSpot(rawSpot, todayStr);
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
   const [selectedCategory, setSelectedCategory] = useState<SlotCategory>(initialDefaultSlot.category);
   const [selectedTimeRange, setSelectedTimeRange] = useState<string>(initialDefaultSlot.range);
@@ -208,14 +282,25 @@ export const BookingView: React.FC<BookingViewProps> = ({
 
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
 
-  // When changing spot, reset selected option index and pick an open category/slot by default
+  // When changing spot, reset selected option index and pick an open future category/slot by default
   const handleSpotChange = (spotId: string) => {
     setSelectedSpotId(spotId);
     setSelectedOptionIndex(0);
     const nextSpot = bookableSpots.find((s) => s.id === spotId);
-    const nextDefault = getDefaultSlotForSpot(nextSpot);
+    const nextDefault = getDefaultSlotForSpot(nextSpot, selectedDate);
     setSelectedCategory(nextDefault.category);
     setSelectedTimeRange(nextDefault.range);
+  };
+
+  // When changing date, ensure selected category & slot are valid (not past on today)
+  const handleDateChange = (nextDate: string) => {
+    setSelectedDate(nextDate);
+    const currentStatus = getSlotAvailability(rawSpot, selectedCategory, selectedTimeRange, nextDate);
+    if (!currentStatus.available) {
+      const nextDefault = getDefaultSlotForSpot(rawSpot, nextDate);
+      setSelectedCategory(nextDefault.category);
+      setSelectedTimeRange(nextDefault.range);
+    }
   };
 
   // Resolve option price difference cleanly (using structured prices or fallback regex)
@@ -261,12 +346,18 @@ export const BookingView: React.FC<BookingViewProps> = ({
   const timeSlotOptions = TIME_SLOT_OPTIONS;
 
   const currentCategoryAvailable = isCategoryAvailable(rawSpot, selectedCategory);
-  const currentSlotStatus = getSlotAvailability(rawSpot, selectedCategory, selectedTimeRange);
+  const currentSlotStatus = getSlotAvailability(rawSpot, selectedCategory, selectedTimeRange, selectedDate);
   const isCurrentSelectionAvailable = currentCategoryAvailable && currentSlotStatus.available;
+  const hasAnySlotToday = (['day', 'sunset', 'night'] as SlotCategory[]).some((cat) =>
+    hasCategoryOpenSlotOnDate(rawSpot, cat, selectedDate)
+  );
 
   const handleCategoryChange = (cat: SlotCategory) => {
+    if (!hasCategoryOpenSlotOnDate(rawSpot, cat, selectedDate) && isCategoryAvailable(rawSpot, cat)) {
+      return;
+    }
     setSelectedCategory(cat);
-    setSelectedTimeRange(getDefaultSlotForCategory(rawSpot, cat));
+    setSelectedTimeRange(getDefaultSlotForCategory(rawSpot, cat, selectedDate));
   };
 
   const handleConfirmReservation = () => {
@@ -475,7 +566,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
               type="date"
               value={selectedDate}
               min={todayStr}
-              onChange={(e) => setSelectedDate(e.target.value)}
+              onChange={(e) => handleDateChange(e.target.value)}
               className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
             />
           </div>
@@ -531,6 +622,8 @@ export const BookingView: React.FC<BookingViewProps> = ({
                 ] as const
               ).map((catItem) => {
                 const isOpen = isCategoryAvailable(rawSpot, catItem.id);
+                const hasFutureSlot = hasCategoryOpenSlotOnDate(rawSpot, catItem.id, selectedDate);
+                const isPastCategory = isOpen && !hasFutureSlot;
                 const isSelected = selectedCategory === catItem.id;
                 const Icon = catItem.icon;
 
@@ -538,28 +631,33 @@ export const BookingView: React.FC<BookingViewProps> = ({
                   <button
                     key={catItem.id}
                     type="button"
+                    disabled={isPastCategory}
                     onClick={() => handleCategoryChange(catItem.id)}
-                    className={`relative p-3 rounded-2xl border text-center transition-all flex flex-col items-center gap-1 cursor-pointer ${
-                      isSelected
+                    className={`relative p-3 rounded-2xl border text-center transition-all flex flex-col items-center gap-1 ${
+                      isPastCategory
+                        ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed opacity-70'
+                        : isSelected
                         ? isOpen
-                          ? catItem.activeClass
-                          : 'border-rose-500 bg-rose-50/90 text-rose-950 ring-2 ring-rose-500/30 font-bold shadow-xs'
+                          ? `${catItem.activeClass} cursor-pointer`
+                          : 'border-rose-500 bg-rose-50/90 text-rose-950 ring-2 ring-rose-500/30 font-bold shadow-xs cursor-pointer'
                         : isOpen
-                        ? catItem.idleClass
-                        : 'border-dashed border-slate-300 bg-slate-50/80 text-slate-400 hover:bg-rose-50/40 hover:border-rose-300'
+                        ? `${catItem.idleClass} cursor-pointer`
+                        : 'border-dashed border-slate-300 bg-slate-50/80 text-slate-400 hover:bg-rose-50/40 hover:border-rose-300 cursor-pointer'
                     }`}
                   >
                     <Icon
                       className={`w-5 h-5 ${
-                        isOpen ? catItem.iconColor : isSelected ? 'text-rose-600' : 'text-slate-400'
+                        isPastCategory
+                          ? 'text-slate-400'
+                          : isOpen
+                          ? catItem.iconColor
+                          : isSelected
+                          ? 'text-rose-600'
+                          : 'text-slate-400'
                       }`}
                     />
                     <span className="text-xs font-bold">{catItem.label}</span>
-                    {isOpen ? (
-                      <span className={`text-[10px] font-bold ${catItem.subColor}`}>
-                        {catItem.sub}
-                      </span>
-                    ) : (
+                    {!isOpen ? (
                       <span
                         className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded border ${
                           isSelected
@@ -569,40 +667,62 @@ export const BookingView: React.FC<BookingViewProps> = ({
                       >
                         営業時間外
                       </span>
+                    ) : isPastCategory ? (
+                      <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded border bg-slate-200 text-slate-600 border-slate-300">
+                        時間終了
+                      </span>
+                    ) : (
+                      <span className={`text-[10px] font-bold ${catItem.subColor}`}>
+                        {catItem.sub}
+                      </span>
                     )}
                   </button>
                 );
               })}
             </div>
 
-            {/* Out of Hours Notice Banner */}
+            {/* Out of Hours or Past Cutoff Notice Banner */}
             {!isCurrentSelectionAvailable && (
               <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-300 flex items-start gap-2.5 text-xs">
                 <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                 <div className="flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="px-2 py-0.5 rounded bg-rose-600 text-white font-extrabold text-[11px]">
-                      営業時間外
+                      {currentSlotStatus.isPast ? '本日受付終了' : '営業時間外'}
                     </span>
                     <span className="font-extrabold text-rose-950">
-                      選択中の時間帯はご利用いただけません
+                      {!hasAnySlotToday && selectedDate === todayStr
+                        ? '本日の予約可能時間はすべて終了しました'
+                        : '選択中の時間帯はご利用いただけません'}
                     </span>
                   </div>
                   <p className="text-rose-900 leading-relaxed">
                     {currentSlotStatus.reason}（{currentSpot.name}の営業時間：{currentSpot.hours}）
                   </p>
                   <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const fallback = getDefaultSlotForSpot(rawSpot);
-                        setSelectedCategory(fallback.category);
-                        setSelectedTimeRange(fallback.range);
-                      }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-rose-100 text-rose-800 border border-rose-300 font-bold text-[11px] transition-colors cursor-pointer"
-                    >
-                      <span>営業中の時間帯（{CATEGORY_LABELS[getDefaultSlotForSpot(rawSpot).category]}）を選択</span>
-                    </button>
+                    {hasAnySlotToday ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const fallback = getDefaultSlotForSpot(rawSpot, selectedDate);
+                          setSelectedCategory(fallback.category);
+                          setSelectedTimeRange(fallback.range);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-rose-100 text-rose-800 border border-rose-300 font-bold text-[11px] transition-colors cursor-pointer"
+                      >
+                        <span>
+                          予約可能な時間帯（{CATEGORY_LABELS[getDefaultSlotForSpot(rawSpot, selectedDate).category]}）を選択
+                        </span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleDateChange(getTomorrowDateStr())}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-rose-100 text-rose-800 border border-rose-300 font-bold text-[11px] transition-colors cursor-pointer"
+                      >
+                        <span>明日（{getTomorrowDateStr()}）の日付に切り替える</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -613,20 +733,23 @@ export const BookingView: React.FC<BookingViewProps> = ({
               <span className="text-[11px] text-slate-500 font-medium">利用枠を選択:</span>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {timeSlotOptions[selectedCategory].map((slot, idx) => {
-                  const slotStatus = getSlotAvailability(rawSpot, selectedCategory, slot.range);
-                  const isSelected = selectedTimeRange === slot.range;
+                  const slotStatus = getSlotAvailability(rawSpot, selectedCategory, slot.range, selectedDate);
+                  const isPast = Boolean(slotStatus.isPast);
+                  const isSelected = selectedTimeRange === slot.range && !isPast;
 
                   return (
                     <label
                       key={idx}
-                      className={`flex items-center justify-between gap-2 p-3 rounded-xl border cursor-pointer transition-all ${
-                        isSelected
+                      className={`flex items-center justify-between gap-2 p-3 rounded-xl border transition-all ${
+                        isPast
+                          ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed opacity-65 select-none'
+                          : isSelected
                           ? slotStatus.available
-                            ? 'border-sky-500 bg-sky-50/70 ring-1 ring-sky-500 font-bold text-sky-900 shadow-xs'
-                            : 'border-rose-500 bg-rose-50/80 ring-1 ring-rose-500 font-bold text-rose-900 shadow-xs'
+                            ? 'border-sky-500 bg-sky-50/70 ring-1 ring-sky-500 font-bold text-sky-900 shadow-xs cursor-pointer'
+                            : 'border-rose-500 bg-rose-50/80 ring-1 ring-rose-500 font-bold text-rose-900 shadow-xs cursor-pointer'
                           : slotStatus.available
-                          ? 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
-                          : 'border-dashed border-rose-200 bg-rose-50/30 text-slate-400 hover:border-rose-300'
+                          ? 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white cursor-pointer'
+                          : 'border-dashed border-rose-200 bg-rose-50/30 text-slate-400 hover:border-rose-300 cursor-pointer'
                       }`}
                     >
                       <div className="flex items-center gap-2 shrink-0">
@@ -634,9 +757,16 @@ export const BookingView: React.FC<BookingViewProps> = ({
                           type="radio"
                           name="timeSlot"
                           checked={isSelected}
-                          onChange={() => setSelectedTimeRange(slot.range)}
+                          disabled={isPast}
+                          onChange={() => {
+                            if (!isPast) {
+                              setSelectedTimeRange(slot.range);
+                            }
+                          }}
                           className={
-                            slotStatus.available
+                            isPast
+                              ? 'text-slate-300 cursor-not-allowed'
+                              : slotStatus.available
                               ? 'text-sky-600 focus:ring-sky-500'
                               : 'text-rose-600 focus:ring-rose-500'
                           }
@@ -647,6 +777,10 @@ export const BookingView: React.FC<BookingViewProps> = ({
                       </div>
                       {slotStatus.available ? (
                         <span className="text-[10px] text-slate-500 text-right">{slot.note}</span>
+                      ) : isPast ? (
+                        <span className="text-[10px] font-extrabold text-slate-600 bg-slate-200 border border-slate-300 px-1.5 py-0.5 rounded shrink-0">
+                          時間経過
+                        </span>
                       ) : (
                         <span className="text-[10px] font-extrabold text-rose-700 bg-rose-100 border border-rose-200 px-1.5 py-0.5 rounded shrink-0">
                           営業時間外
@@ -662,7 +796,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
           <div className="pt-4 flex flex-col items-end gap-1.5">
             {!isCurrentSelectionAvailable && (
               <p className="text-[11px] font-bold text-rose-600">
-                ※ 営業時間外のため予約へ進めません。営業中の時間帯を選択してください。
+                ※ {currentSlotStatus.isPast ? 'すでに時間が過ぎている枠は予約できません。別の時間帯または明日以降の日付を選択してください。' : '営業時間外のため予約へ進めません。営業中の時間帯を選択してください。'}
               </p>
             )}
             <button
@@ -678,6 +812,8 @@ export const BookingView: React.FC<BookingViewProps> = ({
               <span>
                 {isCurrentSelectionAvailable
                   ? '次へ：人数・オプション選択'
+                  : currentSlotStatus.isPast
+                  ? '時間経過（選択不可）'
                   : '営業時間外（選択不可）'}
               </span>
               <ChevronRight className="w-4 h-4" />

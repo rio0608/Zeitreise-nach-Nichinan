@@ -415,21 +415,6 @@ export const Header: React.FC<HeaderProps> = ({
               </strong>
             </span>
           </div>
-
-          <div className="flex items-center gap-1 bg-white/90 p-1 rounded-full border border-slate-200/90 text-[11px] shadow-2xs">
-            <button
-              id="btn-theme-auto"
-              type="button"
-              onClick={() => onSetOverride(null)}
-              className={`px-2.5 py-0.5 rounded-full transition-all cursor-pointer ${
-                manualOverride === null
-                  ? 'bg-slate-800 text-white font-bold shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {t.themeAuto}
-            </button>
-          </div>
         </div>
       </div>
     </header>
