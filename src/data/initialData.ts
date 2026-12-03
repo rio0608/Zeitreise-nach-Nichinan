@@ -15,6 +15,7 @@ import hotelKitagoImg from '../assets/images/hotel_kitago_resort_real.jpg';
 import michiNangoRealImg from '../assets/images/michi_nango_real.jpg';
 import minamiStrawberryImg from '../assets/images/minami_strawberry_farm_real.jpg';
 import odotsuBeachImg from '../assets/images/odotsu_beach_real.jpg';
+import marineViewerNangoImg from '../assets/images/marine_viewer_nango_real.jpg';
 
 export const initialOperationInfo: OperationInfo = {
   generalNotice: '本日も日南海岸は快晴。日中は青い海、夕暮れはマジックアワー、夜は満天の星と城下町ライトアップがお楽しみいただけます。',
@@ -158,6 +159,17 @@ export const nichinanDaytimeSlides: ScenicSlide[] = [
     tag: '日本の水浴場88選・絶景ビーチ',
     highlight: '透き通るエメラルドブルーの海水と美しい白い砂浜が広がる日南随手の海岸美',
     requiresReservation: false,
+  },
+  {
+    id: 'slide-marine-viewer-nango',
+    spotId: 'spot-marine-viewer-nango',
+    title: 'マリンビューワーなんごう（水中観光船）',
+    subTitle: '船底からサンゴ礁や熱帯魚を観賞！大迫力のトンビの餌付けも人気',
+    area: '南郷・外浦港エリア',
+    imageUrl: marineViewerNangoImg,
+    tag: '水中観光船・海中散歩',
+    highlight: '日南海中公園の鮮やかなサンゴと熱帯魚を濡れずに楽しめ、船上でのトンビの餌付けショーも圧巻',
+    requiresReservation: true,
   },
   {
     id: 'slide-katsuo',
@@ -578,6 +590,37 @@ export const nichinanSpotsData: NichinanSpot[] = [
     tags: ['日本の水浴場88選', '白砂青松', 'エメラルドブルー', '海水浴・絶景'],
     imageUrl: odotsuBeachImg,
     imageEmoji: '🏖️',
+    currentCongestion: 'smooth',
+  },
+  {
+    id: 'spot-marine-viewer-nango',
+    name: 'マリンビューワーなんごう（水中観光船）',
+    kana: 'まりんびゅーわーなんごう',
+    category: 'experience',
+    categoryLabel: '水中観光船・体験',
+    area: '南郷・外浦港エリア',
+    timeSuitability: ['day'],
+    requiresReservation: true,
+    reservationPriceAdult: 2400,
+    reservationPriceChild: 1200,
+    reservationOptions: [
+      '水中観光船 乗船チケット（約45分クルーズ）',
+      '乗船券＋トンビ餌付け＆島めぐりガイド付き',
+      '乗船券＋外浦漁協食堂「とのうら」海鮮ランチセット (+1,500円)',
+    ],
+    reservationOptionPrices: [0, 0, 1500],
+    daytimeHighlight:
+      '船底のガラス窓から色鮮やかなサンゴ礁や熱帯魚を濡れずに海中散歩！海上では迫力満点の「トンビの餌付け」や奇岩「腕島」クルーズも楽しめます。',
+    nighttimeHighlight: '（日中運航便のみの体験となります：最終便 15:00発）',
+    description:
+      '外浦港から出航するクジラ型の水中観光船（現：マリンビューワーにちなん）。日南海中公園に指定される澄んだ海で、鮮やかなサンゴや熱帯魚の観察とトンビの餌付けショーが楽しめる南郷の大人気マリンアクティビティです。',
+    hours: '09:00 / 10:00 / 11:00 / 13:00 / 14:00 / 15:00（約45分・水曜定休）',
+    address: '宮崎県日南市南郷町潟上134-54（外浦港）',
+    phone: '0987-64-4288',
+    googleMapQuery: 'マリンビューワーなんごう 外浦港 宮崎県日南市',
+    tags: ['マリンビューワーなんごう', '水中観光船', 'サンゴ礁・熱帯魚', 'トンビの餌付け'],
+    imageUrl: marineViewerNangoImg,
+    imageEmoji: '🚢',
     currentCongestion: 'smooth',
   },
 ];

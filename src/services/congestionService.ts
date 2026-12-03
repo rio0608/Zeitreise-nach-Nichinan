@@ -186,6 +186,19 @@ export function calculateLiveCongestion(
       baseCrowd = 25;
       defaultReason = '静寂に包まれた城下町の風情を心ゆくまで味わえます。';
     }
+  } else if (spotId === 'spot-marine-viewer-nango') {
+    peakType = 'daytime_ocean';
+    // Sailing hours: 09:00 ~ 15:45
+    if (currentHour >= 10 && currentHour <= 14.5) {
+      baseCrowd = isWeekend ? 64 : 44;
+      defaultReason = '水中観光船の運航時間帯。サンゴ礁観賞とトンビ餌付け便が人気です。';
+    } else if (currentHour >= 9 && currentHour < 10) {
+      baseCrowd = 35;
+      defaultReason = '朝の出航便は乗船受付がスムーズです。';
+    } else {
+      baseCrowd = 15;
+      defaultReason = '運航時間外・または落ち着いて見学できる時間帯です。';
+    }
   } else {
     // Nature & activities: Clear SUP, Inohae Valley
     peakType = 'nature';

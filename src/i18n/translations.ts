@@ -468,6 +468,42 @@ export const SPOT_TRANSLATIONS: Record<string, Record<'en' | 'zh', SpotTranslati
       tags: ['Carp油津站', '红色车站', '鲤鱼小子', '拍照圣地'],
     },
   },
+  'spot-marine-viewer-nango': {
+    en: {
+      name: 'Marine Viewer Nango (Semi-Submersible Glass Boat)',
+      categoryLabel: 'Glass-Bottom Boat & Marine Tour',
+      area: 'Nango / Tonoura Port Area',
+      description:
+        'Board a whale-shaped semi-submersible sightseeing boat from Tonoura Port (now Marine Viewer Nichinan) to view vibrant coral reefs and tropical fish from an underwater glass deck, plus thrilling black kite bird feeding shows.',
+      daytimeHighlight:
+        'Explore colorful coral reefs and tropical fish dry inside the underwater observation cabin, and watch wild black kites dive during the feeding show!',
+      nighttimeHighlight: '(Daytime cruises only; final departure at 15:00)',
+      hours: '09:00 / 10:00 / 11:00 / 13:00 / 14:00 / 15:00 (Approx. 45 min, Closed Wed)',
+      tags: ['Marine Viewer Nango', 'Glass Boat', 'Coral Reefs & Tropical Fish', 'Black Kite Feeding'],
+      reservationOptions: [
+        'Underwater Sightseeing Boat Boarding Ticket (Approx. 45 min)',
+        'Boarding Ticket + Black Kite Feeding & Island Cruise Guide',
+        'Boarding Ticket + Tonoura Fisherman Co-op Seafood Lunch Set (+¥1,500)',
+      ],
+    },
+    zh: {
+      name: '海洋观光号南乡（半潜式水下观光船）',
+      categoryLabel: '水下观光船・海上体验',
+      area: '南乡・外浦港地区',
+      description:
+        '从外浦港出发的鲸鱼造型半潜式水下观光船（现名：Marine Viewer 日南）。无需下水即可在船底玻璃观景舱欣赏日南海中公园绚丽的珊瑚礁与热带鱼，船上极具震撼力的黑鸢喂食秀同样大受欢迎。',
+      daytimeHighlight:
+        '在船底玻璃观景室近距离观赏色彩斑斓的珊瑚礁与热带鱼！海上还能欣赏壮观的“黑鸢空中捕食”与奇岩岛屿巡游！',
+      nighttimeHighlight: '（仅限白天航次体验：末班船 15:00出发）',
+      hours: '09:00 / 10:00 / 11:00 / 13:00 / 14:00 / 15:00（约45分钟・每周三休息）',
+      tags: ['海洋观光号南乡', '水下观光船', '珊瑚礁与热带鱼', '黑鸢喂食秀'],
+      reservationOptions: [
+        '水下观光船 乘船门票（约45分钟巡航）',
+        '乘船券＋黑鸢喂食秀＆海岛风光导览',
+        '乘船券＋外浦渔协食堂“Tonoura”海鲜午餐套餐（+1,500日元）',
+      ],
+    },
+  },
 };
 
 // UI Translations dictionary

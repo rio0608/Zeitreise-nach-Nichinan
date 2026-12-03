@@ -76,6 +76,7 @@ export const SPOT_COORDINATES: Record<string, { lat: number; lng: number }> = {
   'spot-horikawa-canal': { lat: 31.584, lng: 131.396 },
   'spot-carp-road': { lat: 31.591, lng: 131.401 },
   'spot-carp-station': { lat: 31.592, lng: 131.401 },
+  'spot-marine-viewer-nango': { lat: 31.5124, lng: 131.376 },
 };
 
 // Haversine distance in km
@@ -359,7 +360,7 @@ export function generateSmartCourse(params: {
     if (preferences.includes('gourmet') && spot.category === 'gourmet') score += 35;
     if (preferences.includes('night_stars') && (spot.category === 'onsen' || spot.id === 'spot-stargazing-tour' || spot.id === 'spot-aburatsu-bar')) score += 40;
     if (preferences.includes('activity') && spot.category === 'experience') score += 35;
-    if (preferences.includes('family') && (spot.id === 'spot-sunmesse' || spot.id === 'spot-udo-shrine' || spot.id === 'spot-michi-nango')) score += 30;
+    if (preferences.includes('family') && (spot.id === 'spot-sunmesse' || spot.id === 'spot-udo-shrine' || spot.id === 'spot-michi-nango' || spot.id === 'spot-marine-viewer-nango')) score += 30;
 
     // Time-of-day suitability for duration
     if (duration === 'night_stay' && spot.timeSuitability.includes('night')) score += 30;

@@ -1713,4 +1713,22 @@ export const EXTRA_SPOT_TRANSLATIONS: Record<string, Record<string, ExtraSpotInf
       nighttimeHighlight: '入夜點燈後，紅色站舍與「Carp 油津站」標誌在夜色中格外耀眼。',
     },
   },
+  'spot-marine-viewer-nango': {
+    ko: {
+      name: '마린 뷰어 난고 (수중 관광선)',
+      categoryLabel: '수중 관광선·체험',
+      area: '난고·도노우라항 지역',
+      description: '도노우라항에서 출발하는 고래 모양의 수중 관광선입니다. 물에 젖지 않고 배 아래 유리 전망실에서 산호초와 열대어를 감상하고 박진감 넘치는 솔개 먹이주기 쇼를 즐길 수 있습니다.',
+      daytimeHighlight: '선박 아래 유리창으로 다채로운 산호초와 열대어를 감상하고, 바다 위에서는 박력 만점 솔개 먹이주기 쇼를 체험해 보세요!',
+      nighttimeHighlight: '(주간 운항 전용 체험입니다: 막차 15:00 출발)',
+    },
+    'zh-TW': {
+      name: '海洋觀光號南鄉（半潛式水下觀光船）',
+      categoryLabel: '水下觀光船・海上體驗',
+      area: '南鄉・外浦港地區',
+      description: '從外浦港出發的鯨魚造型水下觀光船，可在船底玻璃觀景艙近距離欣賞日南海中公園珊瑚礁與熱帶魚，並欣賞震撼的黑鳶空中餵食秀。',
+      daytimeHighlight: '從船底玻璃窗輕鬆欣賞繽紛珊瑚礁與熱帶魚！海上還可觀賞震撼的黑鳶餵食秀與奇岩島嶼巡遊！',
+      nighttimeHighlight: '（僅限日間航次體驗：末班船 15:00出發）',
+    },
+  },
 };

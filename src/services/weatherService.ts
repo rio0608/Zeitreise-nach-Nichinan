@@ -138,7 +138,8 @@ export function generateTourismAdvice(
     spotId === 'spot-udo-shrine' ||
     spotId === 'spot-ocean-kayak' ||
     spotId === 'spot-nango-onsen' ||
-    spotId === 'spot-michi-nango';
+    spotId === 'spot-michi-nango' ||
+    spotId === 'spot-marine-viewer-nango';
 
   if (lang === 'ko') {
     if (precipitationProb >= 50 || weatherCategory === 'rain' || weatherCategory === 'thunder') {
@@ -224,8 +225,8 @@ export function generateTourismAdvice(
     if (spotId === 'spot-stargazing-tour' || spotId === 'spot-nango-onsen') {
       return '快晴・星空日和！日没の夕景サンセットから夜の満天星空露天風呂まで最高のロケーションが楽しめます。';
     }
-    if (spotId === 'spot-ocean-kayak') {
-      return '波が穏やかな絶景カヤック日和！透明度の高い宮浦の海中やサンゴが美しくご覧いただけます。';
+    if (spotId === 'spot-ocean-kayak' || spotId === 'spot-marine-viewer-nango') {
+      return '波が穏やかな絶景クルーズ・海中観賞日和！透明度の高い日南の海と鮮やかなサンゴや熱帯魚が美しくご覧いただけます。';
     }
     if (temp >= 25) {
       return '日南海岸の青い海とモアイ像が映える絶好の観光日和！こまめな水分補給と紫外線対策がおすすめです。';

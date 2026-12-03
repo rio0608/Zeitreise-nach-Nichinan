@@ -685,8 +685,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
 
           {/* Reservation Toggle & Search & Reset */}
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto justify-between sm:justify-end">
-            <label className="flex items-center gap-1.5 cursor-pointer select-none text-slate-700 font-bold shrink-0">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 sm:gap-3 w-full lg:w-auto sm:justify-end">
+            <label className="flex items-center gap-1.5 cursor-pointer select-none text-slate-700 font-bold shrink-0 self-start sm:self-auto">
               <input
                 type="checkbox"
                 checked={onlyReservationRequired}
@@ -699,8 +699,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <span className="text-amber-800">{t.reservationOnly}</span>
             </label>
 
-            <div className="flex items-center gap-1.5 flex-1 sm:flex-initial min-w-0 justify-end">
-              <div className="relative flex-1 sm:flex-initial min-w-0">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto">
+              <div className="relative flex-1 min-w-[140px] sm:flex-initial sm:w-44">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="input-spot-search"
@@ -714,41 +714,43 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       scrollToSpotResults();
                     }
                   }}
-                  className="pl-7 pr-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-sky-500 w-full sm:w-44"
+                  className="block w-full min-w-0 pl-8 pr-2.5 py-2 sm:py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-sky-500 box-border"
                 />
               </div>
 
-              <button
-                id="btn-spot-search-go"
-                type="button"
-                onClick={scrollToSpotResults}
-                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
-                title="検索結果へ移動"
-              >
-                <Search className="w-3.5 h-3.5" />
-                <span>{currentLanguage === 'ja' ? '検索' : currentLanguage === 'zh' ? '搜索' : 'Go'}</span>
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  id="btn-spot-search-go"
+                  type="button"
+                  onClick={scrollToSpotResults}
+                  className="shrink-0 inline-flex items-center gap-1 px-3 sm:px-2.5 py-2 sm:py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
+                  title="検索結果へ移動"
+                >
+                  <Search className="w-3.5 h-3.5" />
+                  <span>{currentLanguage === 'ja' ? '検索' : currentLanguage === 'zh' ? '搜索' : 'Go'}</span>
+                </button>
 
-              <button
-                id="btn-spot-search-reset"
-                type="button"
-                onClick={handleResetFilters}
-                className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                  searchQuery.trim() !== '' ||
-                  selectedCategory !== 'all' ||
-                  timeFilter !== 'all' ||
-                  onlyFavorites ||
-                  onlyReservationRequired ||
-                  congestionFilter !== 'all' ||
-                  sortBy !== 'default'
-                    ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-300 shadow-2xs'
-                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
-                }`}
-                title={t.resetFilters}
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>{currentLanguage === 'ja' ? 'リセット' : currentLanguage === 'zh' ? '重置' : 'Reset'}</span>
-              </button>
+                <button
+                  id="btn-spot-search-reset"
+                  type="button"
+                  onClick={handleResetFilters}
+                  className={`shrink-0 inline-flex items-center gap-1 px-3 sm:px-2.5 py-2 sm:py-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                    searchQuery.trim() !== '' ||
+                    selectedCategory !== 'all' ||
+                    timeFilter !== 'all' ||
+                    onlyFavorites ||
+                    onlyReservationRequired ||
+                    congestionFilter !== 'all' ||
+                    sortBy !== 'default'
+                      ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-300 shadow-2xs'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
+                  }`}
+                  title={t.resetFilters}
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{currentLanguage === 'ja' ? 'リセット' : currentLanguage === 'zh' ? '重置' : 'Reset'}</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
