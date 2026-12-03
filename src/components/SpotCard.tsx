@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { NichinanSpot, TimeTheme, LiveCongestionInfo } from '../types';
 import { calculateLiveCongestion, getSpotDistanceInfo } from '../services/congestionService';
 import { Language, UI_TRANSLATIONS, getLocalizedSpot } from '../i18n/translations';
@@ -17,6 +17,8 @@ import {
   Navigation,
   Heart,
   Users,
+  ZoomIn,
+  X,
 } from 'lucide-react';
 
 interface SpotCardProps {
@@ -43,6 +45,16 @@ export const SpotCard: React.FC<SpotCardProps> = ({
   onToggleFavorite,
 }) => {
   const [isDetailsExpanded, setIsDetailsExpanded] = useState<boolean>(false);
+  const [isPhotoPreviewOpen, setIsPhotoPreviewOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!isPhotoPreviewOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsPhotoPreviewOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isPhotoPreviewOpen]);
 
   const t = UI_TRANSLATIONS[currentLanguage] || UI_TRANSLATIONS.ja;
   const localizedSpot = getLocalizedSpot(spot, currentLanguage);
@@ -93,32 +105,53 @@ export const SpotCard: React.FC<SpotCardProps> = ({
     >
       {/* Spot Photograph Banner */}
       {spot.imageUrl && (
-        <div className="relative h-44 sm:h-48 w-full overflow-hidden bg-slate-900">
-          <img
-            src={spot.imageUrl}
-            alt={localizedSpot.name}
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-            onError={(e) => {
-              (e.currentTarget.parentElement as HTMLElement).style.display = 'none';
-            }}
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/20 to-black/35 pointer-events-none" />
+        <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
+          <button
+            type="button"
+            onClick={() => setIsPhotoPreviewOpen(true)}
+            aria-label={`${localizedSpot.name}の写真を拡大表示`}
+            className="block w-full h-full text-left cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+          >
+            <img
+              src={spot.imageUrl}
+              alt={localizedSpot.name}
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover object-[center_35%] group-hover:scale-[1.03] transition-transform duration-500"
+              onError={(e) => {
+                (e.currentTarget.closest('.relative') as HTMLElement | null)?.style.setProperty('display', 'none');
+              }}
+            />
+          </button>
+          {/* Subtle bottom-only gradient so the photo itself remains bright and unobstructed */}
+          <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-slate-950/75 via-slate-950/25 to-transparent pointer-events-none" />
 
           {/* Top Left: Category */}
-          <div className="absolute top-3 left-3">
-            <span className="text-[11px] font-bold text-white bg-black/55 backdrop-blur-xs px-2.5 py-1 rounded-lg border border-white/15">
+          <div className="absolute top-3 left-3 z-10 pointer-events-none">
+            <span className="text-[11px] font-bold text-white bg-black/55 backdrop-blur-xs px-2.5 py-1 rounded-lg border border-white/15 shadow-xs">
               {localizedSpot.categoryLabel}
             </span>
           </div>
 
-          {/* Top Right: Live Congestion + Favorite Heart */}
-          <div className="absolute top-3 right-3 flex items-center gap-2">
+          {/* Top Right: Live Congestion + Zoom + Favorite Heart */}
+          <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5">
             <span
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold backdrop-blur-xs border shadow-xs ${congestionOverlayClass}`}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold backdrop-blur-xs border shadow-xs pointer-events-none ${congestionOverlayClass}`}
             >
               <span>{localizedStatusText}</span>
             </span>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsPhotoPreviewOpen(true);
+              }}
+              aria-label="写真を大きく見る"
+              title="写真を大きく見る"
+              className="p-2 rounded-full bg-black/45 hover:bg-black/70 border border-white/30 text-white backdrop-blur-md transition-all shadow-sm cursor-pointer active:scale-90"
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
+            </button>
 
             {onToggleFavorite && (
               <button
@@ -147,9 +180,9 @@ export const SpotCard: React.FC<SpotCardProps> = ({
           </div>
 
           {/* Bottom Overlay: Area & Distance */}
-          <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-2 text-white text-xs">
+          <div className="absolute bottom-2.5 left-3 right-3 z-10 flex items-center justify-between gap-2 text-white text-xs pointer-events-none">
             <span className="font-semibold flex items-center gap-1 drop-shadow-md truncate">
-              <MapPin className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+              <MapPin className="w-3.5 h-3.5 text-sky-300 shrink-0" />
               <span className="truncate">{localizedSpot.area}</span>
             </span>
 
@@ -169,7 +202,7 @@ export const SpotCard: React.FC<SpotCardProps> = ({
                   e.stopPropagation();
                   onRequestLocation();
                 }}
-                className="text-[11px] font-semibold text-sky-100 hover:text-white bg-black/55 hover:bg-black/75 px-2.5 py-0.5 rounded-md backdrop-blur-xs border border-white/20 transition-colors flex items-center gap-1 cursor-pointer shrink-0"
+                className="pointer-events-auto text-[11px] font-semibold text-sky-100 hover:text-white bg-black/55 hover:bg-black/75 px-2.5 py-0.5 rounded-md backdrop-blur-xs border border-white/20 transition-colors flex items-center gap-1 cursor-pointer shrink-0"
                 title={t.measureDistBtn}
               >
                 <Navigation className="w-2.5 h-2.5 text-sky-300" />
@@ -285,7 +318,7 @@ export const SpotCard: React.FC<SpotCardProps> = ({
               </div>
               <span className="text-[11px] text-slate-500 shrink-0">
                 {congestion.waitingMinutesEstimate > 0
-                  ? `${t.waitEstimated}${congestion.waitingMinutesEstimate}${t.distMin}`
+                  ? `${t.waitEstimated}${congestion.waitingMinutesEstimate}分`
                   : t.waitNone}
               </span>
             </div>
@@ -464,6 +497,52 @@ export const SpotCard: React.FC<SpotCardProps> = ({
           </div>
         )}
       </div>
+
+      {/* Full-size Clear Photo Lightbox Modal */}
+      {isPhotoPreviewOpen && spot.imageUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
+          onClick={() => setIsPhotoPreviewOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={localizedSpot.name}
+        >
+          <div
+            className="relative max-w-3xl w-full bg-white rounded-2xl overflow-hidden shadow-2xl border border-slate-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="relative bg-slate-950 flex items-center justify-center">
+              <img
+                src={spot.imageUrl}
+                alt={localizedSpot.name}
+                referrerPolicy="no-referrer"
+                className="w-full max-h-[70vh] object-contain"
+              />
+              <button
+                type="button"
+                onClick={() => setIsPhotoPreviewOpen(false)}
+                aria-label="閉じる"
+                className="absolute top-3 right-3 p-2 rounded-full bg-black/65 hover:bg-black/85 text-white border border-white/25 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-4 sm:p-5 bg-white space-y-1.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h4 className="text-base sm:text-lg font-extrabold text-slate-900">
+                  {spot.imageEmoji} {localizedSpot.name}
+                </h4>
+                <span className="text-xs font-semibold text-sky-700 bg-sky-50 border border-sky-200 px-2.5 py-0.5 rounded-md">
+                  {localizedSpot.area}
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                {localizedSpot.daytimeHighlight}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

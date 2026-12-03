@@ -6,12 +6,9 @@ import {
   X,
   CheckCircle2,
   AlertTriangle,
-  Search,
-  Users,
-  Clock,
   Sparkles,
-  RefreshCw,
   Ticket,
+  Play,
 } from 'lucide-react';
 
 interface QrScannerModalProps {
@@ -72,11 +69,11 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
         }
         setCameraActive(true);
       } else {
-        setCameraError('お使いのブラウザではカメラAPIが非対応です。番号照合をご利用ください。');
+        setCameraError('お使いのブラウザではカメラAPIが非対応です。以下のテストスキャンまたは番号照合をご利用ください。');
       }
     } catch (err) {
       console.warn('Camera access denied or unavailable', err);
-      setCameraError('カメラの起動に失敗しました（権限がブロックされているか未接続）。手動入力またはワンタップ照合をお使いいただけます。');
+      setCameraError('カメラの起動に失敗しました（権限未許可または非対応環境）。下の「クイック・テストスキャン」または手動番号照合をご利用ください。');
       setCameraActive(false);
     }
   };
@@ -157,35 +154,64 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
     setManualCode('');
   };
 
+  const handleSimulateScanNext = () => {
+    const validRes = reservations.find((r) => r.status === 'valid') || storageService.getAllReservations().find((r) => r.status === 'valid');
+    if (validRes) {
+      processTicketVerification(validRes.ticketNumber);
+    } else {
+      // Create a demo ticket on the fly if none exist
+      const demoRes: Reservation = {
+        id: `NCN-${Date.now()}`,
+        ticketNumber: `NCN-${Math.floor(1000 + Math.random() * 9000)}`,
+        spotId: 'spot-sunmesse',
+        spotName: 'サンメッセ日南 入場＆園内カート確約チケット',
+        customerName: '日南 ゲスト',
+        phone: '090-0000-0000',
+        date: new Date().toISOString().split('T')[0],
+        slotCategory: 'day',
+        timeRange: '11:00 - 12:00',
+        adultCount: 2,
+        childCount: 0,
+        selectedOption: '入場＋園内ラウンドカート優先確約',
+        totalAmount: 2800,
+        paymentMethod: 'paypay',
+        status: 'valid',
+        bookedAt: new Date().toLocaleString('ja-JP'),
+      };
+      storageService.addReservation(demoRes);
+      processTicketVerification(demoRes.ticketNumber);
+    }
+  };
+
   if (!isOpen) return null;
 
   return (
     <div
       id="modal-qr-scanner"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm animate-fade-in"
     >
-      <div className="bg-white rounded-3xl p-5 sm:p-6 max-w-lg w-full max-h-[92vh] overflow-y-auto shadow-2xl border border-slate-200 relative space-y-5">
+      <div className="bg-white rounded-3xl p-4 sm:p-6 max-w-lg w-full max-h-[92vh] overflow-y-auto shadow-2xl border border-slate-200 relative space-y-4 box-border">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <div>
+          <div className="min-w-0 pr-2">
             <span className="text-[10px] font-bold uppercase tracking-wider text-sky-600 bg-sky-50 px-2 py-0.5 rounded-md">
               施設スタッフ受付端末
             </span>
-            <h3 className="text-base sm:text-lg font-bold text-slate-900 mt-1 flex items-center gap-2">
-              <Camera className="w-5 h-5 text-sky-600" />
-              ときめぐり日南 入場・利用QRコードスキャナー
+            <h3 className="text-sm sm:text-lg font-bold text-slate-900 mt-1 flex items-center gap-1.5 truncate">
+              <Camera className="w-4 h-4 text-sky-600 shrink-0" />
+              <span className="truncate">入場・利用QRコードスキャナー</span>
             </h3>
           </div>
           <button
             id="btn-close-scanner-modal"
             onClick={onClose}
-            className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 transition-colors"
+            className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Camera Viewfinder Box */}
+        {/* Camera Viewfinder Box & Instant Simulation Trigger */}
         <div className="relative rounded-2xl overflow-hidden bg-slate-950 aspect-video flex items-center justify-center border-2 border-slate-800">
           {cameraActive ? (
             <>
@@ -198,7 +224,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
               />
               {/* Scan target reticle overlay */}
               <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-                <div className="w-48 h-48 border-2 border-sky-400/80 rounded-2xl relative">
+                <div className="w-40 h-40 sm:w-48 sm:h-48 border-2 border-sky-400/80 rounded-2xl relative">
                   <div className="absolute top-0 left-0 w-4 h-4 border-t-4 border-l-4 border-cyan-300 -mt-1 -ml-1 rounded-tl" />
                   <div className="absolute top-0 right-0 w-4 h-4 border-t-4 border-r-4 border-cyan-300 -mt-1 -mr-1 rounded-tr" />
                   <div className="absolute bottom-0 left-0 w-4 h-4 border-b-4 border-l-4 border-cyan-300 -mb-1 -ml-1 rounded-bl" />
@@ -206,24 +232,44 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                   <div className="w-full h-0.5 bg-cyan-400/80 absolute top-1/2 -translate-y-1/2 animate-pulse shadow-[0_0_8px_#38bdf8]" />
                 </div>
               </div>
-              <div className="absolute bottom-2 inset-x-0 text-center text-[11px] text-white/80 bg-black/40 py-1">
+              <div className="absolute bottom-2 inset-x-0 text-center text-[11px] text-white/90 bg-black/50 py-1 px-2">
                 お客様のQRコードを枠に合わせてください
               </div>
             </>
           ) : (
             <div className="text-center p-4 text-slate-400 space-y-2">
               <Camera className="w-8 h-8 mx-auto text-slate-500" />
-              <p className="text-xs text-slate-300 font-medium">カメラプレビュー</p>
+              <p className="text-xs text-slate-300 font-medium">カメラ未接続・またはプレビュー停止中</p>
               {cameraError && <p className="text-[11px] text-amber-300 max-w-xs">{cameraError}</p>}
               <button
                 type="button"
                 onClick={startCamera}
-                className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition-colors"
+                className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition-colors cursor-pointer"
               >
                 カメラを再起動する
               </button>
             </div>
           )}
+        </div>
+
+        {/* Instant Camera / QR Simulation Button (Foolproof when camera hardware API is restricted) */}
+        <div className="p-3 bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200 rounded-2xl flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <span className="text-xs font-extrabold text-emerald-900 block">
+              ⚡ クイック・QR自動スキャン（シミュレーション）
+            </span>
+            <span className="text-[11px] text-emerald-700 block truncate">
+              カメラが起動しない環境でもワンタップで次待ちチケットを即時照合できます
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleSimulateScanNext}
+            className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-md transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+          >
+            <Play className="w-3.5 h-3.5 fill-current" />
+            <span>自動スキャン実行</span>
+          </button>
         </div>
 
         {/* Scan Result Notification */}
@@ -247,11 +293,11 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
               {scanResult.status === 'not_found' && (
                 <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
               )}
-              <div>
+              <div className="min-w-0">
                 <p className="font-bold">{scanResult.message}</p>
                 {scanResult.reservation && (
                   <div className="mt-2 text-xs opacity-90 space-y-0.5">
-                    <p>施設: <strong>{scanResult.reservation.spotName}</strong></p>
+                    <p className="truncate">施設: <strong>{scanResult.reservation.spotName}</strong></p>
                     <p>代表者: {scanResult.reservation.customerName} 様</p>
                     <p>日時: {scanResult.reservation.date} / {scanResult.reservation.timeRange}</p>
                     <p>
@@ -259,7 +305,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                       {scanResult.reservation.childCount > 0 && ` / 小人 ${scanResult.reservation.childCount}名`}
                     </p>
                     {scanResult.reservation.selectedOption && (
-                      <p>オプション: {scanResult.reservation.selectedOption}</p>
+                      <p className="truncate">オプション: {scanResult.reservation.selectedOption}</p>
                     )}
                   </div>
                 )}
@@ -283,7 +329,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
             />
             <button
               type="submit"
-              className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs shadow-xs"
+              className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs shadow-xs cursor-pointer shrink-0"
             >
               照合・受付
             </button>
@@ -298,16 +344,16 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
           <div className="flex flex-wrap gap-2">
             {reservations
               .filter((r) => r.status === 'valid')
-              .slice(0, 3)
+              .slice(0, 4)
               .map((r) => (
                 <button
                   key={r.id}
                   type="button"
                   onClick={() => processTicketVerification(r.ticketNumber)}
-                  className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-medium border border-slate-200 transition-colors flex items-center gap-1"
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-medium border border-slate-200 transition-colors flex items-center gap-1 cursor-pointer"
                 >
-                  <Ticket className="w-3 h-3 text-sky-600" />
-                  <span>{r.ticketNumber}（{r.customerName}様）</span>
+                  <Ticket className="w-3 h-3 text-sky-600 shrink-0" />
+                  <span className="truncate">{r.ticketNumber}（{r.customerName}様）</span>
                 </button>
               ))}
           </div>

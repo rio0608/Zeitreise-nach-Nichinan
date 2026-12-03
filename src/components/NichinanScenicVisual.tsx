@@ -160,10 +160,7 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
                   src={slide.imageUrl}
                   alt={`${slide.title} - ${slide.subTitle}`}
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover object-center scale-100 brightness-110 contrast-[1.02] transition-transform duration-7000 ease-out"
-                  style={{
-                    transform: isActive ? 'scale(1.04)' : 'scale(1.0)',
-                  }}
+                  className="w-full h-full object-cover object-[center_35%] transition-opacity duration-700 ease-out"
                   onError={(e) => {
                     const target = e.currentTarget;
                     target.style.display = 'none';
@@ -178,8 +175,8 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
                   }}
                 />
 
-                {/* Soft bottom scrim only for text legibility without darkening the photo */}
-                <div className="absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-slate-950/75 via-slate-950/20 to-transparent pointer-events-none" />
+                {/* Bottom scrim only for text legibility while keeping the photo bright and clear */}
+                <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-slate-950/75 via-slate-950/25 to-transparent pointer-events-none" />
               </div>
             );
           })}

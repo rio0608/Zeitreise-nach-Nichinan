@@ -405,11 +405,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <span className="text-xs text-slate-500">施設ごとのパスワード設定</span>
         </div>
 
-        {usingEnvPasscode ? (
-          <p className="text-xs text-slate-600 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
-            現在、サーバー設定（環境変数）で固定パスワードが指定されているため、画面上からは変更できません。
-          </p>
-        ) : (
           <form onSubmit={handleChangePassword} className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
@@ -479,7 +474,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </button>
             </div>
           </form>
-        )}
       </section>
     </div>
   );

@@ -3,15 +3,18 @@ import sunmesseImg from '../assets/images/nichinan_sunmesse_moai_1793858000688.j
 import udoShrineImg from '../assets/images/nichinan_udo_shrine_1793858000700.jpg';
 import obiCastleImg from '../assets/images/obi_castle_town_real.jpg';
 import coastPhoenixImg from '../assets/images/nichinan_coast_phoenix_1793858002451.jpg';
-import michiNangoImg from '../assets/images/michi_nango_jacaranda_1793858496484.jpg';
 import inohaeValleyImg from '../assets/images/inohae_valley_moss_1793858496622.jpg';
 import horikawaCanalImg from '../assets/images/nichinan_horikawa_canal_1793858002104.jpg';
-import katsuoAburiImg from '../assets/images/nichinan_katsuo_aburi_1793858495425.jpg';
-import aburatsuBarImg from '../assets/images/aburatsu_red_brick_bar_1793858494417.jpg';
-import nangoOnsenImg from '../assets/images/nango_seaside_onsen_1793858495731.jpg';
-import stargazingImg from '../assets/images/nichinan_stargazing_night_1793858495872.jpg';
+import katsuoAburiImg from '../assets/images/nichinan_katsuo_aburi_real.jpg';
+import aburatsuBarImg from '../assets/images/aburatsu_red_brick_real.jpg';
+import nangoOnsenImg from '../assets/images/nango_seaside_onsen_real.jpg';
+import stargazingImg from '../assets/images/nichinan_stargazing_real.jpg';
 import carpRoadImg from '../assets/images/aburatsu_carp_road_real.jpg';
 import carpStationImg from '../assets/images/aburatsu_carp_station_real.jpg';
+import hotelKitagoImg from '../assets/images/hotel_kitago_resort_real.jpg';
+import michiNangoRealImg from '../assets/images/michi_nango_real.jpg';
+import minamiStrawberryImg from '../assets/images/minami_strawberry_farm_real.jpg';
+import odotsuBeachImg from '../assets/images/odotsu_beach_real.jpg';
 
 export const initialOperationInfo: OperationInfo = {
   generalNotice: '本日も日南海岸は快晴。日中は青い海、夕暮れはマジックアワー、夜は満天の星と城下町ライトアップがお楽しみいただけます。',
@@ -74,7 +77,7 @@ export const nichinanDaytimeSlides: ScenicSlide[] = [
     title: '道の駅なんごう ＆ ジャカランダの丘',
     subTitle: 'エメラルドグリーンの入江と紫の花咲く絶景パノラマ',
     area: '南郷エリア',
-    imageUrl: michiNangoImg,
+    imageUrl: michiNangoRealImg,
     tag: '南国パノラマ・特産マンゴー',
     highlight: '展望デッキから望む碧い海と緑の島々、甘い完熟マンゴースイーツの贅沢なひととき',
     requiresReservation: false,
@@ -121,6 +124,39 @@ export const nichinanDaytimeSlides: ScenicSlide[] = [
     imageUrl: carpStationImg,
     tag: '真っ赤な駅舎・聖地スポット',
     highlight: 'カープカラーの赤い駅舎と「Carp 油津駅」ロゴ、カープ坊やが描かれた日南観光の人気撮影スポット',
+    requiresReservation: false,
+  },
+  {
+    id: 'slide-hotel-kitago',
+    spotId: 'spot-hotel-kitago',
+    title: 'ホテル日南北郷リゾート',
+    subTitle: '北郷の豊かな緑と清流に抱かれた美肌温泉リゾート',
+    area: '北郷エリア',
+    imageUrl: hotelKitagoImg,
+    tag: '北郷温泉・大自然リゾート',
+    highlight: '緑豊かな山並みと清流を眺めながら浸かる美肌の天然温泉と極上のリラクゼーション',
+    requiresReservation: true,
+  },
+  {
+    id: 'slide-minami-strawberry',
+    spotId: 'spot-minami-strawberry',
+    title: '南いちご農園',
+    subTitle: '南国の太陽をたっぷり浴びた完熟いちご狩り体験',
+    area: '北郷・日南エリア',
+    imageUrl: minamiStrawberryImg,
+    tag: '完熟いちご狩り・グルメ',
+    highlight: '大粒で甘いいちごをハウスでもぎ取り食べ放題！家族みんなで楽しめる甘いひととき',
+    requiresReservation: true,
+  },
+  {
+    id: 'slide-odotsu-beach',
+    spotId: 'spot-odotsu-beach',
+    title: '大堂津海水浴場',
+    subTitle: '「日本の水浴場88選」に選ばれた白砂青松の美しい遠浅ビーチ',
+    area: '大堂津・南郷エリア',
+    imageUrl: odotsuBeachImg,
+    tag: '日本の水浴場88選・絶景ビーチ',
+    highlight: '透き通るエメラルドブルーの海水と美しい白い砂浜が広がる日南随手の海岸美',
     requiresReservation: false,
   },
   {
@@ -385,7 +421,7 @@ export const nichinanSpotsData: NichinanSpot[] = [
     phone: '0987-64-3055',
     googleMapQuery: '道の駅なんごう 宮崎県日南市',
     tags: ['完熟マンゴー', 'ジャカランダ', '日南海岸ドライブ', 'お土産充実'],
-    imageUrl: michiNangoImg,
+    imageUrl: michiNangoRealImg,
     imageEmoji: '🥭',
     currentCongestion: 'smooth',
   },
@@ -471,6 +507,77 @@ export const nichinanSpotsData: NichinanSpot[] = [
     tags: ['カープ油津駅', '赤い駅舎', 'カープ坊や', '写真スポット'],
     imageUrl: carpStationImg,
     imageEmoji: '🚉',
+    currentCongestion: 'smooth',
+  },
+  {
+    id: 'spot-hotel-kitago',
+    name: 'ホテル日南北郷リゾート',
+    kana: 'ほてるにちなんきたごうりぞーと',
+    category: 'onsen',
+    categoryLabel: '温泉・リゾート',
+    area: '北郷エリア',
+    timeSuitability: ['day', 'sunset', 'night'],
+    requiresReservation: true,
+    reservationPriceAdult: 1200,
+    reservationPriceChild: 700,
+    reservationOptions: ['日帰り温泉大浴場＆露天風呂プラン', '美肌温泉＋北郷名物ランチセット (+1,500円)', '貸切露天風呂プラン (+800円)'],
+    reservationOptionPrices: [0, 1500, 800],
+    daytimeHighlight: '豊かな北郷の山並みと清流に囲まれた大自然のリゾート！緑を眺めながら浸かる美肌の天然温泉。',
+    nighttimeHighlight: '星空を仰ぎながら湯煙に包まれる露天風呂と、静寂に満ちた北郷の極上リラクゼーション。',
+    description: '緑深い北郷の山々に抱かれた静寂のリゾートホテル。美肌効果抜群の温泉大浴場と露天風呂、地元の旬の味覚が楽しめる人気スポットです。',
+    hours: '06:00 - 23:00（日帰り入浴 10:00 - 21:00）',
+    address: '宮崎県日南市北郷町郷之原甲2846-1',
+    phone: '0987-55-2131',
+    googleMapQuery: 'ホテル日南北郷リゾート',
+    tags: ['北郷温泉', '大自然リゾート', '美肌の湯', '森林浴'],
+    imageUrl: hotelKitagoImg,
+    imageEmoji: '🏨',
+    currentCongestion: 'smooth',
+  },
+  {
+    id: 'spot-minami-strawberry',
+    name: '南いちご農園',
+    kana: 'みなみいちごのうえん',
+    category: 'experience',
+    categoryLabel: 'いちご狩り・体験',
+    area: '北郷・日南エリア',
+    timeSuitability: ['day'],
+    requiresReservation: true,
+    reservationPriceAdult: 2000,
+    reservationPriceChild: 1500,
+    reservationOptions: ['完熟いちご食べ放題（30分コース）', 'いちご狩り＋特製いちごパフェ作り体験 (+800円)', 'お持ち帰りパック付き (+500円)'],
+    reservationOptionPrices: [0, 800, 500],
+    daytimeHighlight: '日南の暖かい太陽を浴びて真っ赤に育った大粒の甘いいちごをハウスで直接もぎ取り体験！',
+    nighttimeHighlight: '（夜間はハウス閉園のため日中のみの開催となります）',
+    description: '太陽の恵みをたっぷり受けて育った美味しい完熟いちごをその場で味わえる人気観光農園。お子様から大人まで笑顔になれる甘いひとときを楽しめます。',
+    hours: '09:30 - 16:00（要予約・シーズン中無休）',
+    address: '宮崎県日南市北郷町大藤',
+    phone: '0987-55-4411',
+    googleMapQuery: '南いちご農園 日南',
+    tags: ['いちご狩り', '完熟いちご', 'フルーツ狩り', 'ファミリー観光'],
+    imageUrl: minamiStrawberryImg,
+    imageEmoji: '🍓',
+    currentCongestion: 'smooth',
+  },
+  {
+    id: 'spot-odotsu-beach',
+    name: '大堂津海水浴場（おおどうつかいすいよくじょう）',
+    kana: 'おおどうつかいすいよくじょう',
+    category: 'sightseeing',
+    categoryLabel: '絶景・ビーチ',
+    area: '大堂津・南郷エリア',
+    timeSuitability: ['day', 'sunset'],
+    requiresReservation: false,
+    daytimeHighlight: '「日本の水浴場88選」に選ばれた白砂青松の美しい海岸！透き通るエメラルドブルーの遠浅の海。',
+    nighttimeHighlight: '夕暮れ時は水平線に沈む夕陽が白い砂浜と波打ち際を黄金色に染める絶景のトワイライト。',
+    description: '日南海岸でも指折りの透明度と美しい白い砂浜を誇る人気の海水浴場。夏は多くの海水浴客で賑わい、ドライブや海岸散策のスポットとしても最適です。',
+    hours: '終日開放（遊泳期間 7月〜8月 09:00 - 17:00）',
+    address: '宮崎県日南市大堂津',
+    phone: '0987-31-1134',
+    googleMapQuery: '大堂津海水浴場',
+    tags: ['日本の水浴場88選', '白砂青松', 'エメラルドブルー', '海水浴・絶景'],
+    imageUrl: odotsuBeachImg,
+    imageEmoji: '🏖️',
     currentCongestion: 'smooth',
   },
 ];

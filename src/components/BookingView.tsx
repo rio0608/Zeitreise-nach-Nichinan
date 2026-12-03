@@ -19,6 +19,7 @@ import {
   Ticket,
   Info,
   AlertTriangle,
+  UserCheck,
 } from 'lucide-react';
 import { Language, getLocalizedSpot } from '../i18n/translations';
 
@@ -241,13 +242,15 @@ export const BookingView: React.FC<BookingViewProps> = ({
       : 0;
   const selectedOption =
     currentSpot?.reservationOptions?.[safeOptionIndex] || '基本プラン';
-  const optionPrice = getOptionPrice(currentSpot, safeOptionIndex, selectedOption);
+  const optionUnitPrice = getOptionPrice(currentSpot, safeOptionIndex, selectedOption);
+  const totalGuests = adultCount + childCount;
+  const totalOptionPrice = optionUnitPrice * totalGuests;
 
   // Pricing rules
   const pricePerAdult = currentSpot?.reservationPriceAdult || 1000;
   const pricePerChild = currentSpot?.reservationPriceChild || 500;
   const baseAmount = adultCount * pricePerAdult + childCount * pricePerChild;
-  const totalAmount = Math.max(0, baseAmount + optionPrice);
+  const totalAmount = Math.max(0, baseAmount + totalOptionPrice);
 
   const timeSlotOptions = TIME_SLOT_OPTIONS;
 
@@ -854,6 +857,21 @@ export const BookingView: React.FC<BookingViewProps> = ({
             </div>
           )}
 
+          {/* Reservation Name Input */}
+          <div className="space-y-1.5 pt-2 border-t border-slate-100">
+            <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+              <UserCheck className="w-4 h-4 text-sky-600" />
+              <span>ご予約者様のお名前（チケットに表示） <span className="text-rose-500">*</span></span>
+            </label>
+            <input
+              type="text"
+              value={customerName}
+              onChange={(e) => setCustomerName(e.target.value)}
+              placeholder="例：日南 太郎"
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-medium focus:ring-2 focus:ring-sky-500 focus:outline-none bg-slate-50/50"
+            />
+          </div>
+
           {/* Estimated Total Display */}
           <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200/80 space-y-2.5">
             <div className="space-y-1 text-xs border-b border-amber-200/70 pb-2.5">
@@ -864,20 +882,20 @@ export const BookingView: React.FC<BookingViewProps> = ({
                 <span className="font-bold">¥{baseAmount.toLocaleString()}</span>
               </div>
               <div className="flex items-center justify-between text-slate-700 gap-2">
-                <span className="truncate">オプション（{selectedOption}）</span>
+                <span className="truncate">オプション（{selectedOption} × {totalGuests}名）</span>
                 <span
                   className={`font-bold shrink-0 ${
-                    optionPrice > 0
+                    totalOptionPrice > 0
                       ? 'text-amber-800'
-                      : optionPrice < 0
+                      : totalOptionPrice < 0
                       ? 'text-emerald-700'
                       : 'text-slate-600'
                   }`}
                 >
-                  {optionPrice > 0
-                    ? `+¥${optionPrice.toLocaleString()}`
-                    : optionPrice < 0
-                    ? `-¥${Math.abs(optionPrice).toLocaleString()}`
+                  {totalOptionPrice > 0
+                    ? `+¥${totalOptionPrice.toLocaleString()}`
+                    : totalOptionPrice < 0
+                    ? `-¥${Math.abs(totalOptionPrice).toLocaleString()}`
                     : '¥0'}
                 </span>
               </div>
@@ -898,7 +916,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
             <button
               type="button"
               onClick={() => setStep(1)}
-              className="flex items-center gap-1 px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50"
+              className="flex items-center gap-1 px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
               <span>戻る</span>
@@ -906,8 +924,14 @@ export const BookingView: React.FC<BookingViewProps> = ({
 
             <button
               type="button"
-              onClick={() => setStep(3)}
-              className="flex items-center gap-1.5 px-6 py-3 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm shadow-md transition-all"
+              onClick={() => {
+                if (!customerName.trim()) {
+                  alert('ご予約者様のお名前をご入力ください。');
+                  return;
+                }
+                setStep(3);
+              }}
+              className="flex items-center gap-1.5 px-6 py-3 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm shadow-md transition-all cursor-pointer"
             >
               <span>次へ：確認とお支払い</span>
               <ChevronRight className="w-4 h-4" />
@@ -946,9 +970,9 @@ export const BookingView: React.FC<BookingViewProps> = ({
               <span>選択プラン:</span>
               <strong className="text-slate-900 text-right truncate pl-2">
                 {selectedOption}
-                {optionPrice !== 0 && (
-                  <span className={optionPrice > 0 ? ' text-amber-700 ml-1' : ' text-emerald-700 ml-1'}>
-                    ({optionPrice > 0 ? `+¥${optionPrice.toLocaleString()}` : `-¥${Math.abs(optionPrice).toLocaleString()}`})
+                {totalOptionPrice !== 0 && (
+                  <span className={totalOptionPrice > 0 ? ' text-amber-700 ml-1' : ' text-emerald-700 ml-1'}>
+                    ({totalOptionPrice > 0 ? `+¥${totalOptionPrice.toLocaleString()}` : `-¥${Math.abs(totalOptionPrice).toLocaleString()}`})
                   </span>
                 )}
               </strong>
@@ -960,10 +984,10 @@ export const BookingView: React.FC<BookingViewProps> = ({
 
               <span>オプション追加料金:</span>
               <strong className="text-slate-700 text-right">
-                {optionPrice > 0
-                  ? `+¥${optionPrice.toLocaleString()}`
-                  : optionPrice < 0
-                  ? `-¥${Math.abs(optionPrice).toLocaleString()}`
+                {totalOptionPrice > 0
+                  ? `+¥${totalOptionPrice.toLocaleString()}`
+                  : totalOptionPrice < 0
+                  ? `-¥${Math.abs(totalOptionPrice).toLocaleString()}`
                   : '¥0'}
               </strong>
 
