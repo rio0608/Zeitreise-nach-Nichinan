@@ -123,7 +123,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const handleMarkAsUsed = (reservationId: string) => {
     storageService.updateReservationStatus(reservationId, 'used');
     onRefresh();
-    setSaveToast('チケットを受付完了（利用済）にしました');
+    setSaveToast('チケットを受付済みにしました');
     setTimeout(() => setSaveToast(''), 2500);
   };
 
@@ -198,7 +198,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       )}
 
       {/* Spot Congestion Quick Update Panel */}
-      <section className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-100 shadow-sm space-y-3">
+      <section className="bg-white text-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-100 shadow-sm space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Layers className="w-5 h-5 text-sky-600" />
@@ -265,7 +265,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       </section>
 
       {/* Reservation Management Table */}
-      <section className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-100 shadow-sm space-y-4">
+      <section className="bg-white text-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-100 shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -275,7 +275,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </h2>
             </div>
             <p className="text-xs text-slate-500">
-              未受付: <strong className="text-sky-700">{validCount}件</strong> / 利用済: {usedCount}件
+              未受付: <strong className="text-sky-700">{validCount}件</strong> / 受付済み:{' '}
+              <strong className="text-emerald-700">{usedCount}件</strong>
             </p>
           </div>
 
@@ -285,7 +286,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               placeholder="お名前や番号で検索..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="flex-1 min-w-0 px-3 py-1.5 rounded-xl border border-slate-200 text-xs text-slate-800"
+              className="flex-1 min-w-0 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs text-slate-900"
             />
 
             <button
@@ -335,7 +336,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               className={`p-4 rounded-2xl border transition-all flex flex-col md:flex-row md:items-center justify-between gap-3 ${
                 res.status === 'valid'
                   ? 'bg-white border-slate-200 hover:border-sky-300'
-                  : 'bg-slate-50/70 border-slate-200 opacity-60'
+                  : 'bg-emerald-50/40 border-emerald-200'
               }`}
             >
               <div className="space-y-1">
@@ -347,13 +348,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     {res.spotName}
                   </span>
                   <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                    className={`inline-flex items-center gap-1 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${
                       res.status === 'valid'
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-slate-200 text-slate-600'
+                        ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                        : 'bg-emerald-600 text-white shadow-2xs'
                     }`}
                   >
-                    {res.status === 'valid' ? '受付待機中' : '利用済'}
+                    {res.status === 'valid' ? (
+                      '受付待機中'
+                    ) : (
+                      <>
+                        <CheckCircle2 className="w-3 h-3" />
+                        <span>受付済み</span>
+                      </>
+                    )}
                   </span>
                 </div>
 
@@ -366,6 +374,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </span>
                   <span>
                     人数: 大人 {res.adultCount}名{res.childCount > 0 ? ` / 小人 ${res.childCount}名` : ''}
+                  </span>
+                  <span className="font-bold text-slate-800">
+                    ¥{res.totalAmount.toLocaleString()}
                   </span>
                   {res.selectedOption && (
                     <span className="text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded text-[11px]">
@@ -380,14 +391,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 {res.status === 'valid' ? (
                   <button
                     onClick={() => handleMarkAsUsed(res.id)}
-                    className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs flex items-center gap-1 transition-colors"
+                    className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs flex items-center gap-1 transition-colors cursor-pointer"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>手動受付完了</span>
                   </button>
                 ) : (
-                  <span className="text-xs text-slate-400 font-medium">
-                    受付済 ({res.usedAt?.split(' ')[1] || '完了'})
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-extrabold">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>受付済み（{res.usedAt?.split(' ')[1] || '完了'}）</span>
                   </span>
                 )}
               </div>
@@ -397,7 +409,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       </section>
 
       {/* Staff Password Change Panel */}
-      <section className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-100 shadow-sm space-y-3">
+      <section className="bg-white text-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-100 shadow-sm space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <KeyRound className="w-5 h-5 text-sky-600" />
@@ -424,7 +436,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     setPwError('');
                   }}
                   placeholder="現在のパスワード"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-sky-500"
                 />
               </div>
 
@@ -442,7 +454,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     setPwError('');
                   }}
                   placeholder="新しいパスワード"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-sky-500"
                 />
               </div>
 
@@ -460,7 +472,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     setPwError('');
                   }}
                   placeholder="もう一度入力"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-sky-500"
                 />
               </div>
             </div>

@@ -120,7 +120,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
       id="modal-admin-login"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in"
     >
-      <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl border border-slate-200 relative space-y-5">
+      <div className="bg-white text-slate-900 rounded-3xl p-6 max-w-sm w-full shadow-2xl border border-slate-200 relative space-y-5">
         <button
           id="btn-close-admin-modal"
           onClick={onClose}
@@ -162,7 +162,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
                     setError('');
                   }}
                   placeholder="••••••••"
-                  className="w-full text-center text-xl tracking-widest font-mono font-bold py-3 px-4 rounded-2xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  className="w-full text-center text-xl tracking-widest font-mono font-bold py-3 px-4 rounded-2xl border border-slate-300 bg-white text-black focus:outline-none focus:ring-2 focus:ring-sky-500"
                   autoFocus
                 />
                 {error && (
@@ -209,7 +209,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
                     setError('');
                   }}
                   placeholder="4文字以上で入力"
-                  className="w-full px-4 py-2.5 rounded-2xl border border-slate-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full px-4 py-2.5 rounded-2xl border border-slate-300 bg-white text-black text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   autoFocus
                 />
               </div>
@@ -229,7 +229,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
                     setError('');
                   }}
                   placeholder="もう一度入力"
-                  className="w-full px-4 py-2.5 rounded-2xl border border-slate-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full px-4 py-2.5 rounded-2xl border border-slate-300 bg-white text-black text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
 

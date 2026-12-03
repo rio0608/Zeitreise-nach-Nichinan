@@ -101,7 +101,7 @@ export const SpotCard: React.FC<SpotCardProps> = ({
   return (
     <div
       id={`spot-card-${spot.id}`}
-      className="group relative flex flex-col justify-between bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md hover:border-sky-300 transition-all overflow-hidden"
+      className="group relative flex flex-col justify-between bg-white text-slate-900 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md hover:border-sky-300 transition-all overflow-hidden"
     >
       {/* Spot Photograph Banner */}
       {spot.imageUrl && (
@@ -508,7 +508,7 @@ export const SpotCard: React.FC<SpotCardProps> = ({
           aria-label={localizedSpot.name}
         >
           <div
-            className="relative max-w-3xl w-full bg-white rounded-2xl overflow-hidden shadow-2xl border border-slate-200"
+            className="relative max-w-3xl w-full bg-white text-slate-900 rounded-2xl overflow-hidden shadow-2xl border border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="relative bg-slate-950 flex items-center justify-center">

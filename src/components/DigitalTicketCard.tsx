@@ -21,21 +21,29 @@ export const DigitalTicketCard: React.FC<DigitalTicketCardProps> = ({
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
 
   useEffect(() => {
-    // Generate QR payload containing ticket details
+    // Generate QR payload containing complete ticket & payment details
     const qrPayload = JSON.stringify({
       id: reservation.id,
       ticket: reservation.ticketNumber,
+      spotId: reservation.spotId,
       spot: reservation.spotName,
       name: reservation.customerName,
       date: reservation.date,
       slot: reservation.timeRange,
+      cat: reservation.slotCategory,
+      ad: reservation.adultCount,
+      ch: reservation.childCount,
       guests: reservation.adultCount + reservation.childCount,
+      opt: reservation.selectedOption || '',
+      amt: reservation.totalAmount,
+      pm: reservation.paymentMethod,
       type: 'NICHINAN_TOURISM_DIGITAL_TICKET',
     });
 
     QRCode.toDataURL(qrPayload, {
-      width: 260,
+      width: 280,
       margin: 2,
+      errorCorrectionLevel: 'M',
       color: {
         dark: '#0f172a',
         light: '#ffffff',

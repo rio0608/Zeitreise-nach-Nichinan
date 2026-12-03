@@ -116,8 +116,10 @@ export default function App() {
     }
   }, [currentView]);
 
-  // Filter user's own tickets
-  const myReservations = reservations.filter((r) => myReservationIds.includes(r.id));
+  // Filter user's own active (unredeemed) tickets so QR-scanned / checked-in tickets are hidden from My Tickets
+  const myReservations = reservations.filter(
+    (r) => myReservationIds.includes(r.id) && r.status === 'valid'
+  );
 
   // Handler for booking navigation
   const handleGoToBooking = (spot?: NichinanSpot) => {
@@ -166,7 +168,7 @@ export default function App() {
           setCurrentView('course');
           window.scrollTo(0, 0);
         }}
-        myTicketCount={myReservations.filter((r) => r.status === 'valid').length}
+        myTicketCount={myReservations.length}
         onGoHome={() => {
           setCurrentView('home');
           window.scrollTo(0, 0);
@@ -207,6 +209,7 @@ export default function App() {
             onBack={() => setCurrentView('home')}
             onBookingCompleted={handleBookingCompleted}
             currentLanguage={currentLanguage}
+            currentTheme={activeTheme}
           />
         )}
 
@@ -243,6 +246,7 @@ export default function App() {
             onBack={() => setCurrentView('home')}
             onGoToBooking={handleGoToBooking}
             currentLanguage={currentLanguage}
+            currentTheme={activeTheme}
             onSelectSpotDetail={(spotId) => {
               setCurrentView('home');
               setTimeout(() => {
@@ -330,7 +334,9 @@ export default function App() {
           <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-4 gap-y-2">
             <button
               onClick={() => setIsHelpModalOpen(true)}
-              className="hover:underline text-sky-700 font-bold flex items-center gap-1"
+              className={`hover:underline font-bold flex items-center gap-1 ${
+                activeTheme === 'night' ? 'text-sky-400' : 'text-sky-700'
+              }`}
             >
               <HelpCircle className="w-3.5 h-3.5" />
               <span>操作説明・使い方</span>
@@ -362,7 +368,9 @@ export default function App() {
                   setIsAdminLoginOpen(true);
                 }
               }}
-              className="font-bold text-sky-600 hover:underline"
+              className={`font-bold hover:underline ${
+                activeTheme === 'night' ? 'text-amber-300' : 'text-sky-600'
+              }`}
             >
               施設受付コンソール
             </button>

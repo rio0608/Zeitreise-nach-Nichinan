@@ -6,6 +6,7 @@ import {
   TransportMode,
   TripDuration,
   TripPreference,
+  TimeTheme,
 } from '../types';
 import {
   START_LOCATION_PRESETS,
@@ -46,6 +47,7 @@ interface CoursePlanViewProps {
   onGoToBooking: (spot?: NichinanSpot) => void;
   onSelectSpotDetail?: (spotId: string) => void;
   currentLanguage?: Language;
+  currentTheme?: TimeTheme;
 }
 
 export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
@@ -54,7 +56,9 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
   onGoToBooking,
   onSelectSpotDetail,
   currentLanguage = 'ja',
+  currentTheme = 'day',
 }) => {
+  const isNight = currentTheme === 'night';
   // Generator Inputs
   const [startLocationId, setStartLocationId] = useState<StartLocationId>('miyazaki_airport');
   const [gpsCoords, setGpsCoords] = useState<{ latitude: number; longitude: number } | null>(null);
@@ -225,7 +229,7 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
       {/* =========================================================================
           SECTION 1: COURSE GENERATION FORM
          ========================================================================= */}
-      <section className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-7 shadow-sm space-y-6">
+      <section className="bg-white text-slate-900 rounded-3xl border border-slate-200 p-5 sm:p-7 shadow-sm space-y-6">
         <div className="border-b border-slate-100 pb-3">
           <h2 className="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
             <Compass className="w-5 h-5 text-sky-600" />
@@ -415,10 +419,18 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
          ========================================================================= */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
+          <h2
+            className={`text-base sm:text-lg font-black flex items-center gap-2 ${
+              isNight ? 'text-white' : 'text-slate-900'
+            }`}
+          >
             <span>✨ 定番＆おすすめのモデルコースから選ぶ</span>
           </h2>
-          <span className="text-xs text-slate-400 font-medium">全4コース</span>
+          <span
+            className={`text-xs font-medium ${isNight ? 'text-slate-300' : 'text-slate-500'}`}
+          >
+            全4コース
+          </span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -467,7 +479,7 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
          ========================================================================= */}
       <section
         id="course-result-section"
-        className="bg-white rounded-3xl border border-slate-200/90 shadow-lg p-5 sm:p-7 space-y-6"
+        className="bg-white text-slate-900 rounded-3xl border border-slate-200/90 shadow-lg p-5 sm:p-7 space-y-6"
       >
         {/* Course Banner Header */}
         <div className="space-y-3 border-b border-slate-100 pb-5">
@@ -585,7 +597,7 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
                   )}
 
                   {/* Spot Card in Timeline */}
-                  <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs hover:border-sky-300 transition-all overflow-hidden">
+                  <div className="bg-white text-slate-900 rounded-2xl border border-slate-200/90 shadow-xs hover:border-sky-300 transition-all overflow-hidden">
                     <div className="flex flex-col md:flex-row">
                       {/* Photo Thumbnail */}
                       <div className="md:w-56 h-40 md:h-auto relative bg-slate-900 shrink-0">

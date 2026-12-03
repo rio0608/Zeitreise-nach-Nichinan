@@ -83,7 +83,13 @@ export interface Reservation {
   timeRange: string;
   adultCount: number;
   childCount: number;
-  selectedOption?: string; // e.g. "カート確約" or "特製スイーツ付"
+  selectedOption?: string; // e.g. "カート確約 ×2名、特製ソフト ×1名"
+  selectedOptionsDetail?: {
+    name: string;
+    unitPrice: number;
+    count: number;
+    subtotal: number;
+  }[];
   totalAmount: number;
   paymentMethod: 'credit_card' | 'paypay' | 'local_pay';
   status: 'valid' | 'used' | 'cancelled';

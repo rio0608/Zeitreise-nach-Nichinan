@@ -406,19 +406,37 @@ export const HomeView: React.FC<HomeViewProps> = ({
       </section>
 
       {/* 3. Pre-booking Highlights Carousel / Quick Section */}
-      <section className="bg-gradient-to-r from-amber-500/10 via-sky-500/10 to-teal-500/10 rounded-3xl p-5 border border-amber-200/50">
+      <section
+        className={`rounded-3xl p-5 border ${
+          currentTheme === 'night'
+            ? 'bg-slate-900/90 border-amber-400/35 text-slate-100'
+            : 'bg-gradient-to-r from-amber-500/10 via-sky-500/10 to-teal-500/10 border-amber-200/50'
+        }`}
+      >
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
-            <CalendarCheck className="w-4 h-4 text-amber-600" />
-            <h3 className="text-sm sm:text-base font-black text-slate-900">
+            <CalendarCheck
+              className={`w-4 h-4 ${currentTheme === 'night' ? 'text-amber-400' : 'text-amber-600'}`}
+            />
+            <h3
+              className={`text-sm sm:text-base font-black ${
+                currentTheme === 'night' ? 'text-white' : 'text-slate-900'
+              }`}
+            >
               {t.prebookingTitle}
             </h3>
           </div>
-          <span className="text-xs text-amber-800 font-bold bg-amber-100/80 px-2 py-0.5 rounded-full">
+          <span
+            className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+              currentTheme === 'night'
+                ? 'text-amber-200 bg-amber-900/70 border border-amber-500/40'
+                : 'text-amber-800 bg-amber-100/80'
+            }`}
+          >
             {t.prebookingBadge}
           </span>
         </div>
-        <p className="text-xs text-slate-600 mb-3">
+        <p className={`text-xs mb-3 ${currentTheme === 'night' ? 'text-slate-300' : 'text-slate-600'}`}>
           {t.prebookingDesc}
         </p>
 
@@ -428,7 +446,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             return (
               <div
                 key={spot.id}
-                className="bg-white rounded-xl p-3.5 border border-slate-200/80 flex items-start justify-between gap-3 shadow-xs hover:border-amber-400 transition-colors"
+                className="bg-white text-slate-900 rounded-xl p-3.5 border border-slate-200/80 flex items-start justify-between gap-3 shadow-xs hover:border-amber-400 transition-colors"
               >
                 <div className="flex items-start gap-2.5">
                   <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-slate-100 border border-slate-200 shrink-0">
@@ -481,23 +499,49 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <span className="text-lg">🗺️</span>
-              <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
+              <h2
+                className={`text-lg sm:text-xl font-black tracking-tight ${
+                  currentTheme === 'night' ? 'text-white' : 'text-slate-900'
+                }`}
+              >
                 {t.spotsTitle}
               </h2>
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p
+              className={`text-xs mt-0.5 ${
+                currentTheme === 'night' ? 'text-slate-300' : 'text-slate-500'
+              }`}
+            >
               {t.spotsSubtitle}
             </p>
           </div>
 
           {/* Result Count */}
-          <span className="text-xs text-slate-500 font-semibold">
-            {t.matchingCount} <strong className="text-sky-700 font-bold text-sm">{filteredSpots.length}</strong> {t.itemsCount}
+          <span
+            className={`text-xs font-semibold ${
+              currentTheme === 'night' ? 'text-slate-300' : 'text-slate-500'
+            }`}
+          >
+            {t.matchingCount}{' '}
+            <strong
+              className={`font-bold text-sm ${
+                currentTheme === 'night' ? 'text-sky-300' : 'text-sky-700'
+              }`}
+            >
+              {filteredSpots.length}
+            </strong>{' '}
+            {t.itemsCount}
           </span>
         </div>
 
         {/* Primary Filter Tabs: All / Day / Sunset / Night / Favorites */}
-        <div className="bg-slate-200/60 p-1.5 rounded-2xl flex flex-wrap sm:flex-nowrap items-center gap-1.5 shadow-inner">
+        <div
+          className={`p-1.5 rounded-2xl flex flex-wrap sm:flex-nowrap items-center gap-1.5 shadow-inner ${
+            currentTheme === 'night'
+              ? 'bg-slate-900 border border-slate-700'
+              : 'bg-slate-200/60'
+          }`}
+        >
           <button
             onClick={() => {
               setOnlyFavorites(false);
@@ -507,6 +551,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
             className={`flex-1 min-w-[calc(33%-6px)] sm:min-w-0 py-2 px-2.5 sm:px-3 rounded-xl text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer ${
               !onlyFavorites && timeFilter === 'all'
                 ? 'bg-white text-slate-900 shadow-sm'
+                : currentTheme === 'night'
+                ? 'text-slate-200 hover:text-white hover:bg-slate-800'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
             }`}
           >
@@ -522,12 +568,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
             className={`flex-1 min-w-[calc(33%-6px)] sm:min-w-0 py-2 px-2.5 sm:px-3 rounded-xl text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer ${
               !onlyFavorites && timeFilter === 'day'
                 ? 'bg-sky-600 text-white shadow-sm'
+                : currentTheme === 'night'
+                ? 'text-slate-200 hover:text-sky-300 hover:bg-slate-800'
                 : 'text-slate-700 hover:text-sky-800 hover:bg-white/60'
             }`}
           >
             <Sun
               className={`w-3.5 h-3.5 shrink-0 ${
-                !onlyFavorites && timeFilter === 'day' ? 'text-yellow-200' : 'text-sky-500'
+                !onlyFavorites && timeFilter === 'day' ? 'text-yellow-200' : 'text-sky-400'
               }`}
             />
             <span>{t.tabDay}</span>
@@ -542,12 +590,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
             className={`flex-1 min-w-[calc(33%-6px)] sm:min-w-0 py-2 px-2.5 sm:px-3 rounded-xl text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer ${
               !onlyFavorites && timeFilter === 'sunset'
                 ? 'bg-gradient-to-r from-orange-500 to-rose-500 text-white shadow-sm'
+                : currentTheme === 'night'
+                ? 'text-slate-200 hover:text-orange-300 hover:bg-slate-800'
                 : 'text-slate-700 hover:text-orange-700 hover:bg-white/60'
             }`}
           >
             <Sunset
               className={`w-3.5 h-3.5 shrink-0 ${
-                !onlyFavorites && timeFilter === 'sunset' ? 'text-amber-100' : 'text-orange-500'
+                !onlyFavorites && timeFilter === 'sunset' ? 'text-amber-100' : 'text-orange-400'
               }`}
             />
             <span>{t.tabSunset}</span>
@@ -561,7 +611,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
             }}
             className={`flex-1 min-w-[calc(45%-6px)] sm:min-w-0 py-2 px-2.5 sm:px-3 rounded-xl text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer ${
               !onlyFavorites && timeFilter === 'night'
-                ? 'bg-indigo-700 text-white shadow-sm'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : currentTheme === 'night'
+                ? 'text-slate-200 hover:text-indigo-300 hover:bg-slate-800'
                 : 'text-slate-700 hover:text-slate-900 hover:bg-white/50'
             }`}
           >
@@ -579,6 +631,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
             className={`flex-1 min-w-[calc(45%-6px)] sm:min-w-0 py-2 px-2.5 sm:px-3 rounded-xl text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer ${
               onlyFavorites
                 ? 'bg-rose-600 text-white shadow-sm'
+                : currentTheme === 'night'
+                ? 'text-slate-200 hover:text-rose-300 hover:bg-slate-800'
                 : 'text-slate-700 hover:text-rose-700 hover:bg-white/60'
             }`}
           >
@@ -601,7 +655,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
 
         {/* Sub-Filters: Category & Reservation Only & Search */}
-        <div className="bg-white p-3.5 rounded-2xl border border-slate-200/80 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="bg-white text-slate-900 p-3.5 rounded-2xl border border-slate-200/80 flex flex-wrap items-center justify-between gap-3 text-xs">
           {/* Categories */}
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-slate-400 font-semibold text-[11px] shrink-0">{t.categoryLabel}</span>
@@ -660,7 +714,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       scrollToSpotResults();
                     }
                   }}
-                  className="pl-7 pr-2.5 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500 w-full sm:w-44"
+                  className="pl-7 pr-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-sky-500 w-full sm:w-44"
                 />
               </div>
 
@@ -1015,11 +1069,25 @@ export const HomeView: React.FC<HomeViewProps> = ({
           ref={spotResultsRef}
           className="scroll-mt-28 sm:scroll-mt-24 pt-1 flex items-center justify-between gap-2 text-xs"
         >
-          <span className="font-bold text-slate-700 flex items-center gap-1.5">
-            <MapPin className="w-3.5 h-3.5 text-sky-600" />
+          <span
+            className={`font-bold flex items-center gap-1.5 ${
+              currentTheme === 'night' ? 'text-slate-200' : 'text-slate-700'
+            }`}
+          >
+            <MapPin
+              className={`w-3.5 h-3.5 ${
+                currentTheme === 'night' ? 'text-sky-400' : 'text-sky-600'
+              }`}
+            />
             <span>
               {t.matchingCount}{' '}
-              <strong className="text-sky-700 font-extrabold text-sm">{filteredSpots.length}</strong>{' '}
+              <strong
+                className={`font-extrabold text-sm ${
+                  currentTheme === 'night' ? 'text-sky-300' : 'text-sky-700'
+                }`}
+              >
+                {filteredSpots.length}
+              </strong>{' '}
               {t.itemsCount}
             </span>
           </span>
@@ -1074,7 +1142,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             ))}
           </div>
         ) : (
-          <div className="py-12 px-4 text-center bg-white rounded-2xl border border-dashed border-slate-300 space-y-2">
+          <div className="py-12 px-4 text-center bg-white text-slate-900 rounded-2xl border border-dashed border-slate-300 space-y-2">
             {onlyFavorites && favoriteSpotIds.length === 0 ? (
               <>
                 <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-400 flex items-center justify-center mx-auto mb-2">

@@ -18,14 +18,18 @@ export const TicketView: React.FC<TicketViewProps> = ({
   onBookMore,
   onRefresh,
 }) => {
+  const validReservations = reservations.filter((r) => r.status === 'valid');
   const [activeReservationId, setActiveReservationId] = useState<string>(
-    reservations[0]?.id || ''
+    validReservations[0]?.id || ''
   );
   const [fullscreenQr, setFullscreenQr] = useState<Reservation | null>(null);
   const [fullscreenQrImg, setFullscreenQrImg] = useState<string>('');
   const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<Reservation | null>(null);
 
-  const activeRes = reservations.find((r) => r.id === activeReservationId) || reservations[0];
+  const activeRes =
+    validReservations.find((r) => r.id === activeReservationId) || validReservations[0];
+  const activeFullscreenQr =
+    fullscreenQr && validReservations.some((r) => r.id === fullscreenQr.id) ? fullscreenQr : null;
 
   const handleOpenFullscreen = (res: Reservation) => {
     setFullscreenQr(res);
@@ -33,13 +37,21 @@ export const TicketView: React.FC<TicketViewProps> = ({
       JSON.stringify({
         id: res.id,
         ticket: res.ticketNumber,
+        spotId: res.spotId,
         spot: res.spotName,
         name: res.customerName,
         date: res.date,
         slot: res.timeRange,
+        cat: res.slotCategory,
+        ad: res.adultCount,
+        ch: res.childCount,
         guests: res.adultCount + res.childCount,
+        opt: res.selectedOption || '',
+        amt: res.totalAmount,
+        pm: res.paymentMethod,
+        type: 'NICHINAN_TOURISM_DIGITAL_TICKET',
       }),
-      { width: 360, margin: 2 }
+      { width: 360, margin: 2, errorCorrectionLevel: 'M' }
     ).then((url) => setFullscreenQrImg(url));
   };
 
@@ -50,7 +62,7 @@ export const TicketView: React.FC<TicketViewProps> = ({
     if (fullscreenQr?.id === deletedId) {
       setFullscreenQr(null);
     }
-    const remaining = reservations.filter((r) => r.id !== deletedId);
+    const remaining = validReservations.filter((r) => r.id !== deletedId);
     setActiveReservationId(remaining[0]?.id || '');
     setConfirmDeleteTarget(null);
     onRefresh();
@@ -85,8 +97,8 @@ export const TicketView: React.FC<TicketViewProps> = ({
 
       <div className="max-w-xl mx-auto space-y-6">
 
-      {reservations.length === 0 ? (
-        <div className="bg-white rounded-3xl p-8 text-center shadow-lg border border-slate-100 space-y-4">
+      {validReservations.length === 0 ? (
+        <div className="bg-white text-slate-900 rounded-3xl p-8 text-center shadow-lg border border-slate-100 space-y-4">
           <div className="w-16 h-16 rounded-full bg-sky-50 text-sky-600 flex items-center justify-center mx-auto text-2xl">
             <Ticket className="w-8 h-8" />
           </div>
@@ -104,9 +116,9 @@ export const TicketView: React.FC<TicketViewProps> = ({
       ) : (
         <>
           {/* Multiple Ticket Switcher Tabs if user has more than 1 ticket */}
-          {reservations.length > 1 && (
+          {validReservations.length > 1 && (
             <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-              {reservations.map((res, idx) => (
+              {validReservations.map((res) => (
                 <button
                   key={res.id}
                   id={`tab-ticket-${res.id}`}
@@ -142,9 +154,9 @@ export const TicketView: React.FC<TicketViewProps> = ({
       )}
 
       {/* Fullscreen QR Modal */}
-      {fullscreenQr && (
+      {activeFullscreenQr && (
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl relative space-y-4">
+          <div className="bg-white text-slate-900 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl relative space-y-4">
             <button
               onClick={() => setFullscreenQr(null)}
               className="absolute top-4 right-4 p-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
@@ -156,9 +168,9 @@ export const TicketView: React.FC<TicketViewProps> = ({
               <span className="text-[11px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded-full">
                 ときめぐり日南 デジタルチケット拡大表示
               </span>
-              <h4 className="text-base font-bold text-slate-900 mt-2">{fullscreenQr.spotName}</h4>
+              <h4 className="text-base font-bold text-slate-900 mt-2">{activeFullscreenQr.spotName}</h4>
               <p className="text-xs text-slate-500">
-                {fullscreenQr.customerName} 様 / {fullscreenQr.date} {fullscreenQr.timeRange}
+                {activeFullscreenQr.customerName} 様 / {activeFullscreenQr.date} {activeFullscreenQr.timeRange}
               </p>
             </div>
 
@@ -175,7 +187,7 @@ export const TicketView: React.FC<TicketViewProps> = ({
             </div>
 
             <div className="text-xs text-slate-500 font-medium">
-              チケット番号: <strong className="font-mono text-slate-800">{fullscreenQr.ticketNumber}</strong>
+              チケット番号: <strong className="font-mono text-slate-800">{activeFullscreenQr.ticketNumber}</strong>
             </div>
 
             <button
@@ -190,7 +202,7 @@ export const TicketView: React.FC<TicketViewProps> = ({
       {/* Delete Confirmation Modal */}
       {confirmDeleteTarget && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4 border border-slate-100">
+          <div className="bg-white text-slate-900 rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4 border border-slate-100">
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-5 h-5" />

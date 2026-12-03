@@ -10,6 +10,11 @@ import {
   Ticket,
   Play,
   ImagePlus,
+  CreditCard,
+  Smartphone,
+  ShieldCheck,
+  ArrowLeft,
+  Receipt,
 } from 'lucide-react';
 
 interface QrScannerModalProps {
@@ -19,6 +24,14 @@ interface QrScannerModalProps {
   reservations: Reservation[];
 }
 
+type ScannerPhase = 'scan' | 'payment' | 'paid';
+
+const PAYMENT_METHOD_LABELS: Record<Reservation['paymentMethod'], string> = {
+  paypay: 'PayPay / QR決済',
+  credit_card: 'クレジットカード',
+  local_pay: '現金・現地窓口払い',
+};
+
 export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   isOpen,
   onClose,
@@ -26,11 +39,11 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   reservations,
 }) => {
   const [manualCode, setManualCode] = useState<string>('');
-  const [scanResult, setScanResult] = useState<{
-    status: 'success' | 'already_used' | 'not_found';
-    reservation?: Reservation;
-    message: string;
-  } | null>(null);
+  const [modalPhase, setModalPhase] = useState<ScannerPhase>('scan');
+  const [activeTicket, setActiveTicket] = useState<Reservation | null>(null);
+  const [selectedPaymentMethod, setSelectedPaymentMethod] =
+    useState<Reservation['paymentMethod']>('paypay');
+  const [scanError, setScanError] = useState<string>('');
 
   const [cameraActive, setCameraActive] = useState<boolean>(false);
   const [isStartingCamera, setIsStartingCamera] = useState<boolean>(false);
@@ -43,10 +56,31 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   const lastDecodedRef = useRef<{ value: string; at: number } | null>(null);
   const isMountedOpenRef = useRef<boolean>(false);
 
-  // Play pleasant chime on check-in success
+  // Subtle beep when QR code is recognized
+  const playScanBeep = () => {
+    try {
+      const audioCtx = new (window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(740, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.16);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.16);
+    } catch {
+      // ignore audio restrictions
+    }
+  };
+
+  // Play pleasant chime on payment & check-in completion
   const playSuccessChime = () => {
     try {
-      const audioCtx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+      const audioCtx = new (window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = 'sine';
@@ -80,7 +114,6 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
     setCameraError('');
     setIsStartingCamera(true);
 
-    // Stop any previous stream first
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -106,7 +139,6 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
           audio: false,
         });
       } catch {
-        // Fallback for devices/desktops where ideal constraints fail
         stream = await navigator.mediaDevices.getUserMedia({
           video: true,
           audio: false,
@@ -144,10 +176,15 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
     isMountedOpenRef.current = isOpen;
     if (isOpen) {
       lastDecodedRef.current = null;
+      setModalPhase('scan');
+      setActiveTicket(null);
+      setScanError('');
       startCamera();
     } else {
       stopCamera();
-      setScanResult(null);
+      setModalPhase('scan');
+      setActiveTicket(null);
+      setScanError('');
       setCameraError('');
     }
     return () => {
@@ -156,68 +193,115 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
     };
   }, [isOpen, startCamera, stopCamera]);
 
-  const processTicketVerification = useCallback(
+  // Resolve scanned QR code into a Reservation object (supporting both localStorage lookup and cross-device QR JSON payload)
+  const resolveReservationFromCode = useCallback((codeOrPayload: string): Reservation | null => {
+    const raw = codeOrPayload.trim();
+    if (!raw) return null;
+
+    let searchTicketNum = raw;
+    let searchId = raw;
+    let parsedJson: Record<string, unknown> | null = null;
+
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        parsedJson = parsed as Record<string, unknown>;
+        if (parsedJson.ticket) searchTicketNum = String(parsedJson.ticket).trim();
+        if (parsedJson.id) searchId = String(parsedJson.id).trim();
+      }
+    } catch {
+      // plain text code
+    }
+
+    const currentList = storageService.getAllReservations();
+    const existing = currentList.find(
+      (r) =>
+        r.ticketNumber.toLowerCase() === searchTicketNum.toLowerCase() ||
+        r.id.toLowerCase() === searchId.toLowerCase()
+    );
+    if (existing) {
+      return existing;
+    }
+
+    // Cross-device support: if scanned QR is a valid digital ticket JSON generated on another device, construct the Reservation cleanly
+    if (
+      parsedJson &&
+      (parsedJson.type === 'NICHINAN_TOURISM_DIGITAL_TICKET' ||
+        (parsedJson.ticket && parsedJson.spot))
+    ) {
+      const guests = Math.max(1, Number(parsedJson.guests) || 1);
+      const ad =
+        parsedJson.ad !== undefined && parsedJson.ad !== null && !Number.isNaN(Number(parsedJson.ad))
+          ? Math.max(0, Number(parsedJson.ad))
+          : guests;
+      const ch =
+        parsedJson.ch !== undefined && parsedJson.ch !== null && !Number.isNaN(Number(parsedJson.ch))
+          ? Math.max(0, Number(parsedJson.ch))
+          : 0;
+      const rawCat = String(parsedJson.cat || 'day');
+      const slotCategory: Reservation['slotCategory'] =
+        rawCat === 'sunset' || rawCat === 'night' ? rawCat : 'day';
+      const rawPm = String(parsedJson.pm || 'paypay');
+      const paymentMethod: Reservation['paymentMethod'] =
+        rawPm === 'credit_card' || rawPm === 'local_pay' ? rawPm : 'paypay';
+
+      return {
+        id: searchId || `NCN-${Date.now()}`,
+        ticketNumber: searchTicketNum || `NCN-${Math.floor(1000 + Math.random() * 9000)}`,
+        spotId: String(parsedJson.spotId || 'spot-sunmesse'),
+        spotName: String(parsedJson.spot || '日南観光スポット'),
+        customerName: String(parsedJson.name || 'ゲスト'),
+        phone: String(parsedJson.phone || '登録済み'),
+        date: String(parsedJson.date || new Date().toISOString().split('T')[0]),
+        slotCategory,
+        timeRange: String(parsedJson.slot || '11:00 - 12:00'),
+        adultCount: ad,
+        childCount: ch,
+        selectedOption: parsedJson.opt ? String(parsedJson.opt) : undefined,
+        totalAmount:
+          typeof parsedJson.amt === 'number' && !Number.isNaN(parsedJson.amt)
+            ? parsedJson.amt
+            : ad * 1000 + ch * 500,
+        paymentMethod,
+        status: 'valid',
+        bookedAt: new Date().toLocaleString('ja-JP'),
+      };
+    }
+
+    return null;
+  }, []);
+
+  const handleQrRecognized = useCallback(
     (codeOrPayload: string) => {
-      let searchTicketNum = codeOrPayload.trim();
-      let searchId = codeOrPayload.trim();
-
-      try {
-        const parsed = JSON.parse(codeOrPayload);
-        if (parsed.ticket) searchTicketNum = String(parsed.ticket).trim();
-        if (parsed.id) searchId = String(parsed.id).trim();
-      } catch {
-        // plain text string code
-      }
-
-      const currentList = storageService.getAllReservations();
-      const target = currentList.find(
-        (r) =>
-          r.ticketNumber.toLowerCase() === searchTicketNum.toLowerCase() ||
-          r.id.toLowerCase() === searchId.toLowerCase()
-      );
-
-      if (!target) {
-        setScanResult({
-          status: 'not_found',
-          message: `該当するチケットが見つかりませんでした（入力値: ${codeOrPayload}）`,
-        });
+      const resolved = resolveReservationFromCode(codeOrPayload);
+      if (!resolved) {
+        setScanError(
+          `該当するチケット情報が見つかりませんでした（読み取った値: ${codeOrPayload}）`
+        );
         return;
       }
 
-      if (target.status === 'used') {
-        setScanResult({
-          status: 'already_used',
-          reservation: target,
-          message: `このチケットはすでに受付・利用済みです。（利用日時: ${target.usedAt || '本日'}）`,
-        });
-        return;
-      }
-
-      // Success: mark as used
-      const updated = storageService.updateReservationStatus(target.id, 'used');
-      if (updated) {
-        playSuccessChime();
-        if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-          try {
-            navigator.vibrate(120);
-          } catch {
-            // ignore
-          }
+      setScanError('');
+      playScanBeep();
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        try {
+          navigator.vibrate(100);
+        } catch {
+          // ignore
         }
-        setScanResult({
-          status: 'success',
-          reservation: updated,
-          message: `受付照合完了！【${updated.spotName}】 ${updated.customerName}様（${updated.adultCount + updated.childCount}名様）をご案内ください。`,
-        });
-        onScanSuccess(updated);
       }
+
+      stopCamera();
+      setActiveTicket(resolved);
+      setSelectedPaymentMethod(resolved.paymentMethod || 'paypay');
+      setModalPhase('payment');
     },
-    [onScanSuccess]
+    [resolveReservationFromCode, stopCamera]
   );
 
   // Real-time QR code detection specifically focused on the center reticle frame (枠内)
   useEffect(() => {
-    if (!isOpen || !cameraActive) return;
+    if (!isOpen || !cameraActive || modalPhase !== 'scan') return;
 
     type NativeBarcodeDetector = {
       detect: (source: ImageBitmapSource) => Promise<Array<{ rawValue?: string }>>;
@@ -239,8 +323,9 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
       if (!prev || prev.value !== raw || now - prev.at > 2500) {
         lastDecodedRef.current = { value: raw, at: now };
         setFrameDetectedFlash(true);
-        window.setTimeout(() => setFrameDetectedFlash(false), 700);
-        processTicketVerification(raw);
+        window.setTimeout(() => {
+          handleQrRecognized(raw);
+        }, 220);
       }
     };
 
@@ -256,11 +341,9 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
         const vw = video.videoWidth;
         const vh = video.videoHeight;
 
-        // Crop strictly to the center reticle region (~68% of shorter dimension, covering the visible frame)
         const roiSize = Math.max(120, Math.round(Math.min(vw, vh) * 0.72));
         const sx = Math.max(0, Math.round((vw - roiSize) / 2));
         const sy = Math.max(0, Math.round((vh - roiSize) / 2));
-        // Normalize analysis canvas size to improve jsQR detection on both small and dense QR codes
         const targetSize = Math.min(640, Math.max(420, roiSize));
 
         canvas.width = targetSize;
@@ -270,7 +353,6 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
 
         ctx.drawImage(video, sx, sy, roiSize, roiSize, 0, 0, targetSize, targetSize);
 
-        // 1) Try native hardware-accelerated BarcodeDetector on the center frame first if supported
         if (detector) {
           try {
             const barcodes = await detector.detect(canvas);
@@ -284,7 +366,6 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
           }
         }
 
-        // 2) Run jsQR on the cropped center frame (枠内)
         const imageData = ctx.getImageData(0, 0, targetSize, targetSize);
         const code = jsQR(imageData.data, imageData.width, imageData.height, {
           inversionAttempts: 'attemptBoth',
@@ -303,7 +384,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
     }, 150);
 
     return () => window.clearInterval(intervalId);
-  }, [isOpen, cameraActive, processTicketVerification]);
+  }, [isOpen, cameraActive, modalPhase, handleQrRecognized]);
 
   // Decode QR code from a captured camera photo or uploaded image
   const handleImageFileScan = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -328,12 +409,11 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
           inversionAttempts: 'attemptBoth',
         });
         if (code && code.data) {
-          processTicketVerification(code.data);
+          handleQrRecognized(code.data);
         } else {
-          setScanResult({
-            status: 'not_found',
-            message: '画像からQRコードを読み取れませんでした。QRコードがはっきり写るように撮影してお試しください。',
-          });
+          setScanError(
+            '画像からQRコードを読み取れませんでした。QRコードがはっきり写るように撮影してお試しください。'
+          );
         }
       };
       img.src = String(reader.result || '');
@@ -344,16 +424,17 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   const handleManualSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!manualCode.trim()) return;
-    processTicketVerification(manualCode.trim());
+    handleQrRecognized(manualCode.trim());
     setManualCode('');
   };
 
   const handleSimulateScanNext = () => {
-    const validRes = reservations.find((r) => r.status === 'valid') || storageService.getAllReservations().find((r) => r.status === 'valid');
+    const validRes =
+      reservations.find((r) => r.status === 'valid') ||
+      storageService.getAllReservations().find((r) => r.status === 'valid');
     if (validRes) {
-      processTicketVerification(validRes.ticketNumber);
+      handleQrRecognized(validRes.ticketNumber);
     } else {
-      // Create a demo ticket on the fly if none exist
       const demoRes: Reservation = {
         id: `NCN-${Date.now()}`,
         ticketNumber: `NCN-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -366,15 +447,32 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
         timeRange: '11:00 - 12:00',
         adultCount: 2,
         childCount: 0,
-        selectedOption: '入場＋園内ラウンドカート優先確約',
+        selectedOption: '入場＋園内ラウンドカート優先確約 (2名)',
         totalAmount: 2800,
         paymentMethod: 'paypay',
         status: 'valid',
         bookedAt: new Date().toLocaleString('ja-JP'),
       };
       storageService.addReservation(demoRes);
-      processTicketVerification(demoRes.ticketNumber);
+      handleQrRecognized(demoRes.ticketNumber);
     }
+  };
+
+  const handleConfirmPayment = () => {
+    if (!activeTicket) return;
+    const paidRes = storageService.completeReservationPayment(activeTicket, selectedPaymentMethod);
+    playSuccessChime();
+    setActiveTicket(paidRes);
+    setModalPhase('paid');
+    onScanSuccess(paidRes);
+  };
+
+  const handleReturnToScanner = () => {
+    lastDecodedRef.current = null;
+    setActiveTicket(null);
+    setScanError('');
+    setModalPhase('scan');
+    void startCamera();
   };
 
   if (!isOpen) return null;
@@ -384,7 +482,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
       id="modal-qr-scanner"
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm animate-fade-in"
     >
-      <div className="bg-white rounded-3xl p-4 sm:p-6 max-w-lg w-full max-h-[92vh] overflow-y-auto shadow-2xl border border-slate-200 relative space-y-4 box-border">
+      <div className="bg-white text-slate-900 rounded-3xl p-4 sm:p-6 max-w-lg w-full max-h-[92vh] overflow-y-auto shadow-2xl border border-slate-200 relative space-y-4 box-border">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <div className="min-w-0 pr-2">
@@ -392,8 +490,22 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
               施設スタッフ受付端末
             </span>
             <h3 className="text-sm sm:text-lg font-bold text-slate-900 mt-1 flex items-center gap-1.5 truncate">
-              <Camera className="w-4 h-4 text-sky-600 shrink-0" />
-              <span className="truncate">入場・利用QRコードスキャナー</span>
+              {modalPhase === 'scan' ? (
+                <>
+                  <Camera className="w-4 h-4 text-sky-600 shrink-0" />
+                  <span className="truncate">入場・利用QRコードスキャナー</span>
+                </>
+              ) : modalPhase === 'payment' ? (
+                <>
+                  <CreditCard className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span className="truncate">チケット情報確認・お支払い画面</span>
+                </>
+              ) : (
+                <>
+                  <Receipt className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span className="truncate">お支払い・受付完了</span>
+                </>
+              )}
             </h3>
           </div>
           <button
@@ -417,197 +529,395 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
           className="hidden"
         />
 
-        {/* Camera Viewfinder Box */}
-        <div className="relative rounded-2xl overflow-hidden bg-slate-950 aspect-video flex items-center justify-center border-2 border-slate-800">
-          {/* Keep video element mounted at all times so stream attaches cleanly */}
-          <video
-            ref={videoRef}
-            autoPlay
-            playsInline
-            muted
-            className={cameraActive ? 'w-full h-full object-cover' : 'hidden'}
-          />
+        {/* PHASE 1: SCANNER */}
+        {modalPhase === 'scan' && (
+          <>
+            {/* Camera Viewfinder Box */}
+            <div className="relative rounded-2xl overflow-hidden bg-slate-950 aspect-video flex items-center justify-center border-2 border-slate-800">
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                className={cameraActive ? 'w-full h-full object-cover' : 'hidden'}
+              />
 
-          {cameraActive ? (
-            <>
-              {/* Scan target reticle overlay (matches center cropped scan region) */}
-              <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-                <div
-                  className={`w-44 h-44 sm:w-52 sm:h-52 border-2 rounded-2xl relative transition-all duration-200 ${
-                    frameDetectedFlash
-                      ? 'border-emerald-400 bg-emerald-400/15 scale-105 shadow-[0_0_24px_rgba(52,211,153,0.75)]'
-                      : 'border-sky-400/85'
-                  }`}
-                >
-                  <div className="absolute top-0 left-0 w-5 h-5 border-t-4 border-l-4 border-cyan-300 -mt-1 -ml-1 rounded-tl" />
-                  <div className="absolute top-0 right-0 w-5 h-5 border-t-4 border-r-4 border-cyan-300 -mt-1 -mr-1 rounded-tr" />
-                  <div className="absolute bottom-0 left-0 w-5 h-5 border-b-4 border-l-4 border-cyan-300 -mb-1 -ml-1 rounded-bl" />
-                  <div className="absolute bottom-0 right-0 w-5 h-5 border-b-4 border-r-4 border-cyan-300 -mb-1 -mr-1 rounded-br" />
-                  <div className="w-full h-0.5 bg-cyan-400/90 absolute top-1/2 -translate-y-1/2 animate-pulse shadow-[0_0_8px_#38bdf8]" />
+              {cameraActive ? (
+                <>
+                  {/* Scan target reticle overlay (matches center cropped scan region) */}
+                  <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+                    <div
+                      className={`w-44 h-44 sm:w-52 sm:h-52 border-2 rounded-2xl relative transition-all duration-200 ${
+                        frameDetectedFlash
+                          ? 'border-emerald-400 bg-emerald-400/20 scale-105 shadow-[0_0_24px_rgba(52,211,153,0.85)]'
+                          : 'border-sky-400/85'
+                      }`}
+                    >
+                      <div className="absolute top-0 left-0 w-5 h-5 border-t-4 border-l-4 border-cyan-300 -mt-1 -ml-1 rounded-tl" />
+                      <div className="absolute top-0 right-0 w-5 h-5 border-t-4 border-r-4 border-cyan-300 -mt-1 -mr-1 rounded-tr" />
+                      <div className="absolute bottom-0 left-0 w-5 h-5 border-b-4 border-l-4 border-cyan-300 -mb-1 -ml-1 rounded-bl" />
+                      <div className="absolute bottom-0 right-0 w-5 h-5 border-b-4 border-r-4 border-cyan-300 -mb-1 -mr-1 rounded-br" />
+                      <div className="w-full h-0.5 bg-cyan-400/90 absolute top-1/2 -translate-y-1/2 animate-pulse shadow-[0_0_8px_#38bdf8]" />
+                    </div>
+                  </div>
+                  <div className="absolute bottom-2 inset-x-0 text-center text-[11px] text-white/95 bg-black/60 py-1 px-2">
+                    {frameDetectedFlash
+                      ? '✓ 枠内のQRコードを読み取りました！お支払い画面へ移動中...'
+                      : '枠内にQRコードを合わせると自動でスキャンします'}
+                  </div>
+                </>
+              ) : (
+                <div className="text-center p-4 text-slate-400 space-y-2.5">
+                  <Camera
+                    className={`w-8 h-8 mx-auto text-slate-400 ${
+                      isStartingCamera ? 'animate-pulse text-sky-400' : ''
+                    }`}
+                  />
+                  <p className="text-xs text-slate-200 font-medium">
+                    {isStartingCamera ? 'カメラを起動しています...' : 'ライブカメラ待機中・または未接続'}
+                  </p>
+                  {cameraError && (
+                    <p className="text-[11px] text-amber-300 max-w-xs mx-auto leading-relaxed">
+                      {cameraError}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    <button
+                      id="btn-restart-camera"
+                      type="button"
+                      onClick={startCamera}
+                      disabled={isStartingCamera}
+                      className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>カメラを起動する</span>
+                    </button>
+                    <button
+                      id="btn-capture-qr-photo"
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1"
+                    >
+                      <ImagePlus className="w-3.5 h-3.5" />
+                      <span>カメラ撮影・画像読取</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
-              <div className="absolute bottom-2 inset-x-0 text-center text-[11px] text-white/95 bg-black/60 py-1 px-2">
-                {frameDetectedFlash
-                  ? '✓ 枠内のQRコードを読み取りました！'
-                  : '枠内にQRコードを合わせると自動でスキャンします'}
-              </div>
-            </>
-          ) : (
-            <div className="text-center p-4 text-slate-400 space-y-2.5">
-              <Camera className={`w-8 h-8 mx-auto text-slate-400 ${isStartingCamera ? 'animate-pulse text-sky-400' : ''}`} />
-              <p className="text-xs text-slate-200 font-medium">
-                {isStartingCamera ? 'カメラを起動しています...' : 'ライブカメラ待機中・または未接続'}
-              </p>
-              {cameraError && (
-                <p className="text-[11px] text-amber-300 max-w-xs mx-auto leading-relaxed">
-                  {cameraError}
-                </p>
               )}
-              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            </div>
+
+            {cameraActive && (
+              <div className="flex justify-end">
                 <button
-                  id="btn-restart-camera"
-                  type="button"
-                  onClick={startCamera}
-                  disabled={isStartingCamera}
-                  className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1"
-                >
-                  <Camera className="w-3.5 h-3.5" />
-                  <span>カメラを起動する</span>
-                </button>
-                <button
-                  id="btn-capture-qr-photo"
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1"
+                  className="text-[11px] font-bold text-sky-700 hover:text-sky-900 inline-flex items-center gap-1 cursor-pointer"
                 >
                   <ImagePlus className="w-3.5 h-3.5" />
-                  <span>カメラ撮影・画像読取</span>
+                  <span>写真・画像からQRを読み取る</span>
                 </button>
               </div>
-            </div>
-          )}
-        </div>
+            )}
 
-        {/* Camera Photo Capture Shortcut when live camera is running too */}
-        {cameraActive && (
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="text-[11px] font-bold text-sky-700 hover:text-sky-900 inline-flex items-center gap-1 cursor-pointer"
-            >
-              <ImagePlus className="w-3.5 h-3.5" />
-              <span>写真・画像からQRを読み取る</span>
-            </button>
-          </div>
+            {scanError && (
+              <div className="p-3.5 rounded-2xl border bg-rose-50 border-rose-300 text-rose-900 text-xs flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <p className="font-bold">{scanError}</p>
+              </div>
+            )}
+
+            {/* Instant Auto-Scan Simulation Button */}
+            <div className="p-3 bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="min-w-0">
+                <span className="text-xs font-extrabold text-emerald-900 block">
+                  ⚡ クイック・QR自動スキャン（シミュレーション）
+                </span>
+                <span className="text-[11px] text-emerald-700 block">
+                  カメラを使わずワンタップでチケット情報を読み取りお支払い画面へ進みます
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleSimulateScanNext}
+                className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-md transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>自動スキャン実行</span>
+              </button>
+            </div>
+
+            {/* Manual Ticket Input */}
+            <form onSubmit={handleManualSubmit} className="space-y-2">
+              <label className="text-xs font-bold text-slate-700 block">
+                手動番号照合（チケット番号またはQRコード値）
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="例: NCN-5192 または NCN-1049"
+                  value={manualCode}
+                  onChange={(e) => setManualCode(e.target.value)}
+                  className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 font-mono"
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs shadow-xs cursor-pointer shrink-0"
+                >
+                  チケット確認
+                </button>
+              </div>
+            </form>
+
+            {/* Demo Fast Verification Shortcuts */}
+            <div className="pt-2 border-t border-slate-100">
+              <span className="text-[11px] text-slate-500 font-semibold block mb-2">
+                デモ用：テスト照合ショートカット（未受付チケット）
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {reservations
+                  .filter((r) => r.status === 'valid')
+                  .slice(0, 4)
+                  .map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => handleQrRecognized(r.ticketNumber)}
+                      className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-medium border border-slate-200 transition-colors flex items-center gap-1 cursor-pointer"
+                    >
+                      <Ticket className="w-3 h-3 text-sky-600 shrink-0" />
+                      <span className="truncate">
+                        {r.ticketNumber}（{r.customerName}様）
+                      </span>
+                    </button>
+                  ))}
+              </div>
+            </div>
+          </>
         )}
 
-        {/* Instant Camera / QR Simulation Button (Foolproof when camera hardware API is restricted) */}
-        <div className="p-3 bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="min-w-0">
-            <span className="text-xs font-extrabold text-emerald-900 block">
-              ⚡ クイック・QR自動スキャン（シミュレーション）
-            </span>
-            <span className="text-[11px] text-emerald-700 block">
-              カメラが起動しない環境でもワンタップで次待ちチケットを即時照合できます
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={handleSimulateScanNext}
-            className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-md transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
-          >
-            <Play className="w-3.5 h-3.5 fill-current" />
-            <span>自動スキャン実行</span>
-          </button>
-        </div>
-
-        {/* Scan Result Notification */}
-        {scanResult && (
-          <div
-            className={`p-4 rounded-2xl border text-xs sm:text-sm animate-fade-in ${
-              scanResult.status === 'success'
-                ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                : scanResult.status === 'already_used'
-                ? 'bg-amber-50 border-amber-300 text-amber-900'
-                : 'bg-red-50 border-red-300 text-red-900'
-            }`}
-          >
-            <div className="flex items-start gap-2.5">
-              {scanResult.status === 'success' && (
-                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-              )}
-              {scanResult.status === 'already_used' && (
+        {/* PHASE 2: SCANNED TICKET DETAILS & PAYMENT SCREEN */}
+        {modalPhase === 'payment' && activeTicket && (
+          <div className="space-y-4 animate-fade-in">
+            {/* Scan Status Banner */}
+            {activeTicket.status === 'used' ? (
+              <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 flex items-start gap-2.5 text-xs">
                 <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-              )}
-              {scanResult.status === 'not_found' && (
-                <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
-              )}
-              <div className="min-w-0">
-                <p className="font-bold">{scanResult.message}</p>
-                {scanResult.reservation && (
-                  <div className="mt-2 text-xs opacity-90 space-y-0.5">
-                    <p className="truncate">施設: <strong>{scanResult.reservation.spotName}</strong></p>
-                    <p>代表者: {scanResult.reservation.customerName} 様</p>
-                    <p>日時: {scanResult.reservation.date} / {scanResult.reservation.timeRange}</p>
-                    <p>
-                      人数: 大人 {scanResult.reservation.adultCount}名
-                      {scanResult.reservation.childCount > 0 && ` / 小人 ${scanResult.reservation.childCount}名`}
-                    </p>
-                    {scanResult.reservation.selectedOption && (
-                      <p className="truncate">オプション: {scanResult.reservation.selectedOption}</p>
-                    )}
-                  </div>
+                <div>
+                  <p className="font-extrabold text-amber-950">
+                    このチケットはすでにお支払い・受付済みです
+                  </p>
+                  <p className="text-amber-800 mt-0.5">
+                    受付日時: {activeTicket.usedAt || '本日'}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-300 flex items-center gap-2.5 text-xs">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                <div>
+                  <p className="font-extrabold text-emerald-950">
+                    ✓ QRコードの読み取りに成功しました
+                  </p>
+                  <p className="text-emerald-800 text-[11px]">
+                    チケット内容をご確認のうえ、下のお支払い手続きにお進みください。
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Ticket Details Card */}
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200">
+                <span className="font-mono font-extrabold text-sky-800 bg-sky-100 px-2.5 py-0.5 rounded-lg">
+                  {activeTicket.ticketNumber}
+                </span>
+                <span
+                  className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                    activeTicket.status === 'used'
+                      ? 'bg-slate-200 text-slate-700'
+                      : 'bg-amber-100 text-amber-900 border border-amber-300'
+                  }`}
+                >
+                  {activeTicket.status === 'used' ? '利用・精算済' : 'お支払い・受付待ち'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
+                <span className="text-slate-500">施設・体験:</span>
+                <strong className="text-slate-900 text-right">{activeTicket.spotName}</strong>
+
+                <span className="text-slate-500">ご予約者名:</span>
+                <strong className="text-slate-900 text-right">
+                  {activeTicket.customerName} 様
+                </strong>
+
+                <span className="text-slate-500">ご利用日時:</span>
+                <strong className="text-slate-900 text-right">
+                  {activeTicket.date} / {activeTicket.timeRange}
+                </strong>
+
+                <span className="text-slate-500">ご利用人数:</span>
+                <strong className="text-slate-900 text-right">
+                  大人 {activeTicket.adultCount}名
+                  {activeTicket.childCount > 0 ? ` / 小人 ${activeTicket.childCount}名` : ''}
+                  （計 {activeTicket.adultCount + activeTicket.childCount}名）
+                </strong>
+
+                {activeTicket.selectedOption && (
+                  <>
+                    <span className="text-slate-500">選択オプション:</span>
+                    <strong className="text-slate-900 text-right break-words">
+                      {activeTicket.selectedOption}
+                    </strong>
+                  </>
                 )}
               </div>
+
+              <div className="pt-2.5 mt-1 border-t border-slate-200 flex items-center justify-between">
+                <span className="font-bold text-slate-700">お支払い金額（税込）</span>
+                <span className="text-2xl font-black text-amber-900">
+                  ¥{activeTicket.totalAmount.toLocaleString()}
+                </span>
+              </div>
+            </div>
+
+            {/* Payment Method Selection (only when ticket is valid/unpaid) */}
+            {activeTicket.status === 'valid' && (
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-slate-700 block">
+                  お支払い方法を確認・選択してください
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPaymentMethod('paypay')}
+                    className={`p-2.5 rounded-2xl border text-center transition-all cursor-pointer ${
+                      selectedPaymentMethod === 'paypay'
+                        ? 'border-red-500 bg-red-50 ring-1 ring-red-500 text-red-900 font-bold shadow-xs'
+                        : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Smartphone className="w-4 h-4 mx-auto text-red-600 mb-1" />
+                    <span className="text-xs block font-bold">PayPay</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPaymentMethod('credit_card')}
+                    className={`p-2.5 rounded-2xl border text-center transition-all cursor-pointer ${
+                      selectedPaymentMethod === 'credit_card'
+                        ? 'border-sky-500 bg-sky-50 ring-1 ring-sky-500 text-sky-900 font-bold shadow-xs'
+                        : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <CreditCard className="w-4 h-4 mx-auto text-sky-600 mb-1" />
+                    <span className="text-xs block font-bold">クレカ</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPaymentMethod('local_pay')}
+                    className={`p-2.5 rounded-2xl border text-center transition-all cursor-pointer ${
+                      selectedPaymentMethod === 'local_pay'
+                        ? 'border-emerald-500 bg-emerald-50 ring-1 ring-emerald-500 text-emerald-900 font-bold shadow-xs'
+                        : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <ShieldCheck className="w-4 h-4 mx-auto text-emerald-600 mb-1" />
+                    <span className="text-xs block font-bold">現金・現地払い</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Action Buttons */}
+            <div className="flex flex-col sm:flex-row gap-2 pt-1">
+              <button
+                type="button"
+                onClick={handleReturnToScanner}
+                className="sm:w-auto px-4 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>スキャナーに戻る</span>
+              </button>
+
+              {activeTicket.status === 'valid' && (
+                <button
+                  id="btn-qr-confirm-payment"
+                  type="button"
+                  onClick={handleConfirmPayment}
+                  className="flex-1 px-5 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-extrabold text-sm shadow-lg transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <CreditCard className="w-4 h-4" />
+                  <span>¥{activeTicket.totalAmount.toLocaleString()} を支払う（受付完了）</span>
+                </button>
+              )}
             </div>
           </div>
         )}
 
-        {/* Manual Ticket Input */}
-        <form onSubmit={handleManualSubmit} className="space-y-2">
-          <label className="text-xs font-bold text-slate-700 block">
-            手動番号照合（チケット番号またはQRコード値）
-          </label>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              placeholder="例: NCN-5192 または NCN-1049"
-              value={manualCode}
-              onChange={(e) => setManualCode(e.target.value)}
-              className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 font-mono"
-            />
-            <button
-              type="submit"
-              className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs shadow-xs cursor-pointer shrink-0"
-            >
-              照合・受付
-            </button>
-          </div>
-        </form>
+        {/* PHASE 3: PAYMENT COMPLETED RECEIPT */}
+        {modalPhase === 'paid' && activeTicket && (
+          <div className="space-y-4 text-center py-2 animate-fade-in">
+            <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-inner">
+              <CheckCircle2 className="w-10 h-10" />
+            </div>
 
-        {/* Demo Fast Verification Shortcuts */}
-        <div className="pt-2 border-t border-slate-100">
-          <span className="text-[11px] text-slate-500 font-semibold block mb-2">
-            デモ用：テスト照合ショートカット（未受付チケット）
-          </span>
-          <div className="flex flex-wrap gap-2">
-            {reservations
-              .filter((r) => r.status === 'valid')
-              .slice(0, 4)
-              .map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => processTicketVerification(r.ticketNumber)}
-                  className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-medium border border-slate-200 transition-colors flex items-center gap-1 cursor-pointer"
-                >
-                  <Ticket className="w-3 h-3 text-sky-600 shrink-0" />
-                  <span className="truncate">{r.ticketNumber}（{r.customerName}様）</span>
-                </button>
-              ))}
+            <div className="space-y-1">
+              <h4 className="text-lg font-black text-slate-900">
+                お支払い・受付が完了しました！
+              </h4>
+              <p className="text-xs text-slate-600">
+                {activeTicket.customerName}様（{activeTicket.adultCount + activeTicket.childCount}名様）をご案内ください。
+              </p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-left text-xs space-y-1.5">
+              <div className="flex justify-between">
+                <span className="text-slate-600">チケット番号:</span>
+                <strong className="font-mono text-slate-900">{activeTicket.ticketNumber}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-600">施設・スポット:</span>
+                <strong className="text-slate-900">{activeTicket.spotName}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-600">お支払い方法:</span>
+                <strong className="text-slate-900">
+                  {PAYMENT_METHOD_LABELS[activeTicket.paymentMethod]}
+                </strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-600">受付完了時刻:</span>
+                <strong className="text-slate-900">{activeTicket.usedAt || '完了'}</strong>
+              </div>
+              <div className="flex justify-between pt-2 border-t border-emerald-200">
+                <span className="font-bold text-emerald-950">お支払い合計金額:</span>
+                <strong className="text-base font-black text-emerald-800">
+                  ¥{activeTicket.totalAmount.toLocaleString()}
+                </strong>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2 pt-1">
+              <button
+                type="button"
+                onClick={handleReturnToScanner}
+                className="flex-1 px-4 py-3 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-md transition-colors cursor-pointer"
+              >
+                <Camera className="w-4 h-4" />
+                <span>次のQRコードをスキャン</span>
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-5 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors cursor-pointer"
+              >
+                閉じる
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

@@ -19,7 +19,6 @@ import {
   Ticket,
   Info,
   AlertTriangle,
-  UserCheck,
 } from 'lucide-react';
 import { Language, getLocalizedSpot } from '../i18n/translations';
 
@@ -234,6 +233,7 @@ interface BookingViewProps {
   onBack: () => void;
   onBookingCompleted: (reservation: Reservation) => void;
   currentLanguage?: Language;
+  currentTheme?: 'day' | 'sunset' | 'night';
 }
 
 export const BookingView: React.FC<BookingViewProps> = ({
@@ -242,6 +242,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
   onBack,
   onBookingCompleted,
   currentLanguage = 'ja',
+  currentTheme = 'day',
 }) => {
   // Filter spots that can be booked
   const bookableSpots = spots.filter((s) => s.requiresReservation);
@@ -266,9 +267,13 @@ export const BookingView: React.FC<BookingViewProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<SlotCategory>(initialDefaultSlot.category);
   const [selectedTimeRange, setSelectedTimeRange] = useState<string>(initialDefaultSlot.range);
 
-  const [adultCount, setAdultCount] = useState<number>(2);
+  const [adultCount, setAdultCount] = useState<number>(0);
+  const [adultInputStr, setAdultInputStr] = useState<string>('0');
   const [childCount, setChildCount] = useState<number>(0);
-  const [selectedOptionIndex, setSelectedOptionIndex] = useState<number>(0);
+  const [childInputStr, setChildInputStr] = useState<string>('0');
+  const [selectedOptionsMap, setSelectedOptionsMap] = useState<Record<number, boolean>>({});
+  const [optionCounts, setOptionCounts] = useState<Record<number, number>>({});
+  const [optionInputStrs, setOptionInputStrs] = useState<Record<number, string>>({});
 
   const [customerName, setCustomerName] = useState<string>('日南 太郎');
   const [phonePart1, setPhonePart1] = useState<string>('090');
@@ -282,10 +287,12 @@ export const BookingView: React.FC<BookingViewProps> = ({
 
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
 
-  // When changing spot, reset selected option index and pick an open future category/slot by default
+  // When changing spot, reset selected options and pick an open future category/slot by default
   const handleSpotChange = (spotId: string) => {
     setSelectedSpotId(spotId);
-    setSelectedOptionIndex(0);
+    setSelectedOptionsMap({});
+    setOptionCounts({});
+    setOptionInputStrs({});
     const nextSpot = bookableSpots.find((s) => s.id === spotId);
     const nextDefault = getDefaultSlotForSpot(nextSpot, selectedDate);
     setSelectedCategory(nextDefault.category);
@@ -322,20 +329,198 @@ export const BookingView: React.FC<BookingViewProps> = ({
   };
 
   const formatOptionDelta = (delta: number): string => {
-    if (delta > 0) return `+¥${delta.toLocaleString()}`;
-    if (delta < 0) return `-¥${Math.abs(delta).toLocaleString()}`;
-    return '基本料金';
+    if (delta > 0) return `+¥${delta.toLocaleString()} / 名`;
+    if (delta < 0) return `-¥${Math.abs(delta).toLocaleString()} / 名`;
+    return '¥0 / 名';
   };
 
-  const safeOptionIndex =
-    currentSpot?.reservationOptions && selectedOptionIndex < currentSpot.reservationOptions.length
-      ? selectedOptionIndex
-      : 0;
-  const selectedOption =
-    currentSpot?.reservationOptions?.[safeOptionIndex] || '基本プラン';
-  const optionUnitPrice = getOptionPrice(currentSpot, safeOptionIndex, selectedOption);
   const totalGuests = adultCount + childCount;
-  const totalOptionPrice = optionUnitPrice * totalGuests;
+
+  const sanitizeNumericInput = (raw: string): string => {
+    const digits = raw.replace(/\D/g, '');
+    if (!digits) return '';
+    return digits.replace(/^0+(?=\d)/, '');
+  };
+
+  const clampOptionCountsToMax = (
+    counts: Record<number, number>,
+    maxTotal: number
+  ): Record<number, number> => {
+    let remaining = Math.max(0, maxTotal);
+    const next: Record<number, number> = {};
+    const keys = Object.keys(counts)
+      .map((k) => Number(k))
+      .sort((a, b) => a - b);
+    for (const key of keys) {
+      if (remaining <= 0) {
+        next[key] = 0;
+        continue;
+      }
+      const val = Math.max(0, Math.floor(counts[key] || 0));
+      const take = Math.min(val, remaining);
+      next[key] = take;
+      remaining -= take;
+    }
+    return next;
+  };
+
+  const syncOptionStringsAfterClamp = (nextTotal: number) => {
+    setOptionCounts((prev) => {
+      const clamped = clampOptionCountsToMax(prev, nextTotal);
+      setOptionInputStrs((prevStrs) => {
+        const updatedStrs = { ...prevStrs };
+        Object.keys(clamped).forEach((k) => {
+          const idx = Number(k);
+          if (updatedStrs[idx] !== '') {
+            updatedStrs[idx] = String(clamped[idx]);
+          }
+        });
+        return updatedStrs;
+      });
+      return clamped;
+    });
+  };
+
+  const handleSetAdultCount = (nextAdultRaw: number) => {
+    const nextAdult = Math.max(0, Math.floor(nextAdultRaw));
+    setAdultCount(nextAdult);
+    setAdultInputStr(String(nextAdult));
+    setFormError('');
+    syncOptionStringsAfterClamp(nextAdult + childCount);
+  };
+
+  const handleAdultInputChange = (raw: string) => {
+    const sanitized = sanitizeNumericInput(raw);
+    setAdultInputStr(sanitized);
+    const parsed = sanitized === '' ? 0 : parseInt(sanitized, 10);
+    const safeVal = Number.isNaN(parsed) ? 0 : Math.max(0, parsed);
+    setAdultCount(safeVal);
+    setFormError('');
+    syncOptionStringsAfterClamp(safeVal + childCount);
+  };
+
+  const handleSetChildCount = (nextChildRaw: number) => {
+    const nextChild = Math.max(0, Math.floor(nextChildRaw));
+    setChildCount(nextChild);
+    setChildInputStr(String(nextChild));
+    setFormError('');
+    syncOptionStringsAfterClamp(adultCount + nextChild);
+  };
+
+  const handleChildInputChange = (raw: string) => {
+    const sanitized = sanitizeNumericInput(raw);
+    setChildInputStr(sanitized);
+    const parsed = sanitized === '' ? 0 : parseInt(sanitized, 10);
+    const safeVal = Number.isNaN(parsed) ? 0 : Math.max(0, parsed);
+    setChildCount(safeVal);
+    setFormError('');
+    syncOptionStringsAfterClamp(adultCount + safeVal);
+  };
+
+  // Compute detailed per-option selections sharing a single totalGuests pool across all options
+  const clampedOptionCounts = clampOptionCountsToMax(optionCounts, totalGuests);
+
+  const selectedOptionsDetail = (currentSpot?.reservationOptions || [])
+    .map((optName, idx) => {
+      const count = selectedOptionsMap[idx] ? clampedOptionCounts[idx] || 0 : 0;
+      const unitPrice = getOptionPrice(currentSpot, idx, optName);
+      return {
+        name: optName,
+        unitPrice,
+        count,
+        subtotal: unitPrice * count,
+      };
+    })
+    .filter((item) => item.count > 0);
+
+  const totalAssignedOptionGuests = selectedOptionsDetail.reduce((sum, item) => sum + item.count, 0);
+  const remainingOptionGuests = Math.max(0, totalGuests - totalAssignedOptionGuests);
+  const hasSpotOptions = Boolean(
+    currentSpot?.reservationOptions && currentSpot.reservationOptions.length > 0
+  );
+  const hasValidGuestCount = totalGuests > 0;
+  const isOptionAllocationComplete = !hasSpotOptions || totalAssignedOptionGuests === totalGuests;
+  const canProceedStep2 = hasValidGuestCount && isOptionAllocationComplete;
+
+  const selectedOption =
+    selectedOptionsDetail.length > 0
+      ? selectedOptionsDetail.map((item) => `${item.name} (${item.count}名)`).join(' / ')
+      : '基本プラン（追加オプションなし）';
+
+  const totalOptionPrice = selectedOptionsDetail.reduce((sum, item) => sum + item.subtotal, 0);
+
+  const toggleOptionSelection = (idx: number) => {
+    const currentlyChecked = Boolean(selectedOptionsMap[idx]);
+    if (currentlyChecked) {
+      setSelectedOptionsMap((prev) => {
+        const next = { ...prev };
+        delete next[idx];
+        return next;
+      });
+      setOptionCounts((prev) => {
+        const next = { ...prev };
+        delete next[idx];
+        return next;
+      });
+      setOptionInputStrs((prev) => {
+        const next = { ...prev };
+        delete next[idx];
+        return next;
+      });
+      return;
+    }
+
+    const otherTotal = Object.entries(clampedOptionCounts).reduce(
+      (sum, [k, v]) => (Number(k) === idx || !selectedOptionsMap[Number(k)] ? sum : sum + v),
+      0
+    );
+    const remaining = Math.max(0, totalGuests - otherTotal);
+    if (remaining <= 0) {
+      return;
+    }
+    const initialVal = 1;
+    setSelectedOptionsMap((prev) => ({ ...prev, [idx]: true }));
+    setOptionCounts((prev) => ({ ...prev, [idx]: initialVal }));
+    setOptionInputStrs((prev) => ({ ...prev, [idx]: String(initialVal) }));
+    setFormError('');
+  };
+
+  const updateOptionGuestCount = (idx: number, nextCount: number) => {
+    const otherTotal = Object.entries(clampedOptionCounts).reduce(
+      (sum, [k, v]) => (Number(k) === idx || !selectedOptionsMap[Number(k)] ? sum : sum + v),
+      0
+    );
+    const maxForThisOption = Math.max(0, totalGuests - otherTotal);
+    const safeVal = Number.isNaN(nextCount) ? 0 : Math.floor(nextCount);
+    const clamped = Math.max(0, Math.min(maxForThisOption, safeVal));
+    setSelectedOptionsMap((prev) => ({ ...prev, [idx]: true }));
+    setOptionCounts((prev) => ({ ...prev, [idx]: clamped }));
+    setOptionInputStrs((prev) => ({ ...prev, [idx]: String(clamped) }));
+    setFormError('');
+  };
+
+  const handleOptionInputChange = (idx: number, raw: string) => {
+    const sanitized = sanitizeNumericInput(raw);
+    const otherTotal = Object.entries(clampedOptionCounts).reduce(
+      (sum, [k, v]) => (Number(k) === idx || !selectedOptionsMap[Number(k)] ? sum : sum + v),
+      0
+    );
+    const maxForThisOption = Math.max(0, totalGuests - otherTotal);
+    setSelectedOptionsMap((prev) => ({ ...prev, [idx]: true }));
+
+    if (sanitized === '') {
+      setOptionInputStrs((prev) => ({ ...prev, [idx]: '' }));
+      setOptionCounts((prev) => ({ ...prev, [idx]: 0 }));
+      setFormError('');
+      return;
+    }
+
+    const parsed = parseInt(sanitized, 10);
+    const clamped = Math.max(0, Math.min(maxForThisOption, Number.isNaN(parsed) ? 0 : parsed));
+    setOptionCounts((prev) => ({ ...prev, [idx]: clamped }));
+    setOptionInputStrs((prev) => ({ ...prev, [idx]: String(clamped) }));
+    setFormError('');
+  };
 
   // Pricing rules
   const pricePerAdult = currentSpot?.reservationPriceAdult || 1000;
@@ -361,6 +546,10 @@ export const BookingView: React.FC<BookingViewProps> = ({
   };
 
   const handleConfirmReservation = () => {
+    if (!hasValidGuestCount || !isOptionAllocationComplete) {
+      setFormError('ご利用人数と全員分のオプションを選択してください。');
+      return;
+    }
     const p1 = phonePart1.trim();
     const p2 = phonePart2.trim();
     const p3 = phonePart3.trim();
@@ -387,6 +576,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
         adultCount,
         childCount,
         selectedOption,
+        selectedOptionsDetail,
         totalAmount,
         paymentMethod,
         status: 'valid',
@@ -425,16 +615,20 @@ export const BookingView: React.FC<BookingViewProps> = ({
       <div className="max-w-2xl mx-auto space-y-6">
 
       <div className="text-center space-y-1">
-        <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+        <h1
+          className={`text-xl sm:text-2xl font-black tracking-tight ${
+            currentTheme === 'night' ? 'text-white' : 'text-slate-900'
+          }`}
+        >
           日南 観光体験・特別入場チケット事前予約
         </h1>
-        <p className="text-xs text-slate-500">
+        <p className={`text-xs ${currentTheme === 'night' ? 'text-slate-300' : 'text-slate-500'}`}>
           スマホで完結・混雑日でも待たずにスムーズ利用！当日はQRコードを提示するだけ
         </p>
       </div>
 
       {/* Stepper Indicator */}
-      <div className="flex items-center justify-between relative px-6 py-2 bg-white rounded-2xl border border-slate-100 shadow-xs">
+      <div className="flex items-center justify-between relative px-6 py-2 bg-white text-slate-900 rounded-2xl border border-slate-100 shadow-xs">
         <div className="flex flex-col items-center gap-1 z-10">
           <div
             className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
@@ -481,7 +675,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
 
       {/* STEP 1: スポット選択・日付・時間帯 */}
       {step === 1 && (
-        <div className="space-y-5 bg-white p-6 rounded-3xl border border-slate-100 shadow-md">
+        <div className="space-y-5 bg-white text-slate-900 p-6 rounded-3xl border border-slate-100 shadow-md">
           {/* Target Spot Select */}
           <div className="space-y-2">
             <label className="text-xs font-bold text-slate-700 block">
@@ -824,7 +1018,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
 
       {/* STEP 2: 人数・オプション選択 */}
       {step === 2 && (
-        <div className="space-y-5 bg-white p-6 rounded-3xl border border-slate-100 shadow-md">
+        <div className="space-y-5 bg-white text-slate-900 p-6 rounded-3xl border border-slate-100 shadow-md">
           {/* Top-Left Back Button inside Step 2 */}
           <div className="flex items-center justify-between gap-2">
             <button
@@ -885,26 +1079,30 @@ export const BookingView: React.FC<BookingViewProps> = ({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setAdultCount(Math.max(1, adultCount - 1))}
-                    className="w-8 h-8 rounded-full bg-white border border-slate-300 font-black text-slate-700 hover:bg-slate-100 flex items-center justify-center text-sm shadow-xs"
+                    disabled={adultCount <= 0}
+                    onClick={() => handleSetAdultCount(Math.max(0, adultCount - 1))}
+                    className="w-8 h-8 rounded-full bg-white border border-slate-300 font-black text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center text-sm shadow-xs cursor-pointer"
                   >
                     -
                   </button>
                   <input
-                    type="number"
-                    min={1}
-                    value={adultCount}
-                    onChange={(e) => {
-                      const val = parseInt(e.target.value, 10);
-                      setAdultCount(Number.isNaN(val) ? 1 : Math.max(1, val));
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    value={adultInputStr}
+                    onChange={(e) => handleAdultInputChange(e.target.value)}
+                    onBlur={() => {
+                      if (adultInputStr === '') {
+                        setAdultInputStr('0');
+                      }
                     }}
-                    className="w-12 text-center font-bold text-base bg-white border border-slate-200 rounded-lg py-1 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                    className="w-14 text-center font-extrabold text-base text-black bg-white border border-slate-300 rounded-lg py-1 focus:outline-none focus:ring-2 focus:ring-sky-500"
                     aria-label="大人人数"
                   />
                   <button
                     type="button"
-                    onClick={() => setAdultCount(adultCount + 1)}
-                    className="w-8 h-8 rounded-full bg-white border border-slate-300 font-black text-slate-700 hover:bg-slate-100 flex items-center justify-center text-sm shadow-xs"
+                    onClick={() => handleSetAdultCount(adultCount + 1)}
+                    className="w-8 h-8 rounded-full bg-white border border-slate-300 font-black text-slate-700 hover:bg-slate-100 flex items-center justify-center text-sm shadow-xs cursor-pointer"
                   >
                     +
                   </button>
@@ -918,7 +1116,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
                     <button
                       key={preset}
                       type="button"
-                      onClick={() => setAdultCount(preset)}
+                      onClick={() => handleSetAdultCount(preset)}
                       className={`px-2 py-0.5 rounded-md text-[11px] font-bold border transition-colors cursor-pointer ${
                         adultCount === preset
                           ? 'bg-sky-600 text-white border-sky-600'
@@ -930,7 +1128,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
                   ))}
                   <button
                     type="button"
-                    onClick={() => setAdultCount((c) => c + 5)}
+                    onClick={() => handleSetAdultCount(adultCount + 5)}
                     className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100 cursor-pointer"
                   >
                     +5名
@@ -950,124 +1148,253 @@ export const BookingView: React.FC<BookingViewProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setChildCount(Math.max(0, childCount - 1))}
-                  className="w-8 h-8 rounded-full bg-white border border-slate-300 font-black text-slate-700 hover:bg-slate-100 flex items-center justify-center text-sm shadow-xs"
+                  disabled={childCount <= 0}
+                  onClick={() => handleSetChildCount(Math.max(0, childCount - 1))}
+                  className="w-8 h-8 rounded-full bg-white border border-slate-300 font-black text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center text-sm shadow-xs cursor-pointer"
                 >
                   -
                 </button>
                 <input
-                  type="number"
-                  min={0}
-                  value={childCount}
-                  onChange={(e) => {
-                    const val = parseInt(e.target.value, 10);
-                    setChildCount(Number.isNaN(val) ? 0 : Math.max(0, val));
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={childInputStr}
+                  onChange={(e) => handleChildInputChange(e.target.value)}
+                  onBlur={() => {
+                    if (childInputStr === '') {
+                      setChildInputStr('0');
+                    }
                   }}
-                  className="w-12 text-center font-bold text-base bg-white border border-slate-200 rounded-lg py-1 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  className="w-14 text-center font-extrabold text-base text-black bg-white border border-slate-300 rounded-lg py-1 focus:outline-none focus:ring-2 focus:ring-sky-500"
                   aria-label="小人人数"
                 />
                 <button
                   type="button"
-                  onClick={() => setChildCount(childCount + 1)}
-                  className="w-8 h-8 rounded-full bg-white border border-slate-300 font-black text-slate-700 hover:bg-slate-100 flex items-center justify-center text-sm shadow-xs"
+                  onClick={() => handleSetChildCount(childCount + 1)}
+                  className="w-8 h-8 rounded-full bg-white border border-slate-300 font-black text-slate-700 hover:bg-slate-100 flex items-center justify-center text-sm shadow-xs cursor-pointer"
                 >
                   +
                 </button>
               </div>
             </div>
+
+            {!hasValidGuestCount && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-center gap-2 text-xs font-bold text-rose-700">
+                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                <span>ご利用人数が0名です。大人または小人を1名以上選択してください。</span>
+              </div>
+            )}
           </div>
 
-          {/* Spot Options if available */}
+          {/* Spot Options if available (Multi-select + Required total = totalGuests) */}
           {currentSpot.reservationOptions && currentSpot.reservationOptions.length > 0 && (
-            <div className="space-y-2 pt-2 border-t border-slate-100">
-              <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-amber-500" />
-                <span>プラン・特典オプションを選択</span>
-              </label>
+            <div className="space-y-2.5 pt-2 border-t border-slate-100">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-amber-500" />
+                  <span>
+                    プラン・特典オプションを選択（予約人数 {totalGuests}名分をすべて選択・必須）
+                  </span>
+                </label>
+                <span
+                  className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+                    hasValidGuestCount && remainingOptionGuests === 0
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                      : 'bg-rose-50 text-rose-800 border-rose-300'
+                  }`}
+                >
+                  {hasValidGuestCount
+                    ? remainingOptionGuests === 0
+                      ? `✓ 全員分選択済み（${totalAssignedOptionGuests} / ${totalGuests}名）`
+                      : `選択済み ${totalAssignedOptionGuests} / ${totalGuests}名（あと ${remainingOptionGuests}名 必要）`
+                    : '人数を1名以上選択してください'}
+                </span>
+              </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 {currentSpot.reservationOptions.map((opt, idx) => {
                   const delta = getOptionPrice(currentSpot, idx, opt);
-                  const isSelected = safeOptionIndex === idx;
+                  const isSelected = Boolean(selectedOptionsMap[idx]);
+                  const currentCount = isSelected ? clampedOptionCounts[idx] || 0 : 0;
+                  const currentInputStr =
+                    optionInputStrs[idx] !== undefined
+                      ? optionInputStrs[idx]
+                      : String(currentCount);
+                  const maxForThisOption = currentCount + remainingOptionGuests;
+                  const cannotAddUnselected = !isSelected && remainingOptionGuests <= 0;
+                  const itemSubtotal = delta * currentCount;
+
                   return (
-                    <label
+                    <div
                       key={idx}
-                      className={`flex items-center justify-between gap-2.5 p-3 rounded-xl border cursor-pointer transition-all ${
+                      className={`p-3 rounded-xl border transition-all ${
                         isSelected
-                          ? 'border-amber-400 bg-amber-50/70 ring-1 ring-amber-400 text-slate-900 font-bold'
-                          : 'border-slate-200 hover:border-slate-300 text-slate-700'
+                          ? 'border-amber-400 bg-amber-50/70 ring-1 ring-amber-400 text-slate-900'
+                          : cannotAddUnselected
+                          ? 'border-slate-200 bg-slate-50 text-slate-400 opacity-70'
+                          : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
                       }`}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <input
-                          type="radio"
-                          name="spotOption"
-                          checked={isSelected}
-                          onChange={() => setSelectedOptionIndex(idx)}
-                          className="text-amber-600 focus:ring-amber-500 shrink-0"
-                        />
-                        <span className="text-xs leading-snug">{opt}</span>
-                      </div>
-                      <span
-                        className={`shrink-0 text-[11px] font-extrabold px-2 py-0.5 rounded-md border ${
-                          delta > 0
-                            ? 'bg-amber-100 text-amber-900 border-amber-300'
-                            : delta < 0
-                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                            : 'bg-slate-100 text-slate-600 border-slate-200'
+                      <label
+                        className={`flex items-center justify-between gap-2.5 ${
+                          cannotAddUnselected ? 'cursor-not-allowed' : 'cursor-pointer'
                         }`}
                       >
-                        {formatOptionDelta(delta)}
-                      </span>
-                    </label>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <input
+                            id={`chk-booking-option-${idx}`}
+                            type="checkbox"
+                            checked={isSelected}
+                            disabled={cannotAddUnselected}
+                            onChange={() => toggleOptionSelection(idx)}
+                            className="w-4 h-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500 shrink-0 cursor-pointer disabled:cursor-not-allowed"
+                          />
+                          <div className="min-w-0">
+                            <span
+                              className={`text-xs leading-snug block ${
+                                isSelected ? 'font-bold text-slate-900' : ''
+                              }`}
+                            >
+                              {opt}
+                            </span>
+                            {cannotAddUnselected && (
+                              <span className="text-[10px] text-rose-600 font-bold block mt-0.5">
+                                {hasValidGuestCount
+                                  ? `※ 予約人数（合計 ${totalGuests}名）の上限に達しているため選択できません`
+                                  : '※ 先に利用人数を1名以上選択してください'}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <span
+                          className={`shrink-0 text-[11px] font-extrabold px-2 py-0.5 rounded-md border ${
+                            delta > 0
+                              ? 'bg-amber-100 text-amber-900 border-amber-300'
+                              : delta < 0
+                              ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                              : 'bg-slate-100 text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          {formatOptionDelta(delta)}
+                        </span>
+                      </label>
+
+                      {isSelected && (
+                        <div className="mt-2.5 pt-2.5 border-t border-amber-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-[11px] font-bold text-amber-950">
+                              利用人数（最大 {maxForThisOption}名）:
+                            </span>
+                            <div className="inline-flex items-center gap-1.5 bg-white rounded-lg border border-amber-300 px-1.5 py-0.5 shadow-2xs">
+                              <button
+                                type="button"
+                                disabled={currentCount <= 0}
+                                onClick={() => updateOptionGuestCount(idx, currentCount - 1)}
+                                className="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-800 font-black flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                                aria-label={`${opt} の人数を減らす`}
+                              >
+                                -
+                              </button>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                pattern="[0-9]*"
+                                value={currentInputStr}
+                                onChange={(e) => handleOptionInputChange(idx, e.target.value)}
+                                onBlur={() => {
+                                  if (currentInputStr === '') {
+                                    setOptionInputStrs((prev) => ({ ...prev, [idx]: '0' }));
+                                  }
+                                }}
+                                className="w-14 text-center font-extrabold text-black bg-transparent focus:outline-none"
+                                aria-label={`${opt} の利用人数`}
+                              />
+                              <span className="text-[11px] font-bold text-slate-500 pr-0.5">名</span>
+                              <button
+                                type="button"
+                                disabled={remainingOptionGuests <= 0}
+                                onClick={() => updateOptionGuestCount(idx, currentCount + 1)}
+                                className="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-800 font-black flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                                aria-label={`${opt} の人数を増やす`}
+                              >
+                                +
+                              </button>
+                            </div>
+                            {remainingOptionGuests > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => updateOptionGuestCount(idx, maxForThisOption)}
+                                className="px-2 py-1 rounded-lg bg-white hover:bg-amber-100 border border-amber-300 text-[10px] font-bold text-amber-900 cursor-pointer transition-colors"
+                              >
+                                残り全員を割り当て (+{remainingOptionGuests}名)
+                              </button>
+                            )}
+                          </div>
+
+                          <span
+                            className={`font-extrabold ${
+                              itemSubtotal > 0
+                                ? 'text-amber-800'
+                                : itemSubtotal < 0
+                                ? 'text-emerald-700'
+                                : 'text-slate-600'
+                            }`}
+                          >
+                            小計:{' '}
+                            {itemSubtotal > 0
+                              ? `+¥${itemSubtotal.toLocaleString()}`
+                              : itemSubtotal < 0
+                              ? `-¥${Math.abs(itemSubtotal).toLocaleString()}`
+                              : '¥0'}
+                          </span>
+                        </div>
+                      )}
+                    </div>
                   );
                 })}
               </div>
             </div>
           )}
 
-          {/* Reservation Name Input */}
-          <div className="space-y-1.5 pt-2 border-t border-slate-100">
-            <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-              <UserCheck className="w-4 h-4 text-sky-600" />
-              <span>ご予約者様のお名前（チケットに表示） <span className="text-rose-500">*</span></span>
-            </label>
-            <input
-              type="text"
-              value={customerName}
-              onChange={(e) => setCustomerName(e.target.value)}
-              placeholder="例：日南 太郎"
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-medium focus:ring-2 focus:ring-sky-500 focus:outline-none bg-slate-50/50"
-            />
-          </div>
-
           {/* Estimated Total Display */}
           <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200/80 space-y-2.5">
-            <div className="space-y-1 text-xs border-b border-amber-200/70 pb-2.5">
+            <div className="space-y-1.5 text-xs border-b border-amber-200/70 pb-2.5">
               <div className="flex items-center justify-between text-slate-700">
                 <span>
                   基本料金（大人 {adultCount}名{childCount > 0 ? ` / 小人 ${childCount}名` : ''}）
                 </span>
                 <span className="font-bold">¥{baseAmount.toLocaleString()}</span>
               </div>
-              <div className="flex items-center justify-between text-slate-700 gap-2">
-                <span className="truncate">オプション（{selectedOption} × {totalGuests}名）</span>
-                <span
-                  className={`font-bold shrink-0 ${
-                    totalOptionPrice > 0
-                      ? 'text-amber-800'
-                      : totalOptionPrice < 0
-                      ? 'text-emerald-700'
-                      : 'text-slate-600'
-                  }`}
-                >
-                  {totalOptionPrice > 0
-                    ? `+¥${totalOptionPrice.toLocaleString()}`
-                    : totalOptionPrice < 0
-                    ? `-¥${Math.abs(totalOptionPrice).toLocaleString()}`
-                    : '¥0'}
-                </span>
-              </div>
+
+              {selectedOptionsDetail.length > 0 ? (
+                selectedOptionsDetail.map((item, idx) => (
+                  <div key={idx} className="flex items-center justify-between text-slate-700 gap-2">
+                    <span className="truncate">
+                      オプション: {item.name} × {item.count}名
+                    </span>
+                    <span
+                      className={`font-bold shrink-0 ${
+                        item.subtotal > 0
+                          ? 'text-amber-800'
+                          : item.subtotal < 0
+                          ? 'text-emerald-700'
+                          : 'text-slate-600'
+                      }`}
+                    >
+                      {item.subtotal > 0
+                        ? `+¥${item.subtotal.toLocaleString()}`
+                        : item.subtotal < 0
+                        ? `-¥${Math.abs(item.subtotal).toLocaleString()}`
+                        : '¥0'}
+                    </span>
+                  </div>
+                ))
+              ) : (
+                <div className="flex items-center justify-between text-slate-500">
+                  <span>選択オプション（追加なし）</span>
+                  <span className="font-bold">¥0</span>
+                </div>
+              )}
             </div>
 
             <div className="flex items-center justify-between">
@@ -1087,20 +1414,48 @@ export const BookingView: React.FC<BookingViewProps> = ({
             </div>
           )}
 
-          <div className="pt-2 flex justify-end">
+          <div className="pt-2 flex flex-col items-end gap-1.5">
+            {!hasValidGuestCount ? (
+              <p className="text-[11px] font-bold text-rose-600">
+                ※ 人数が0名のため次へ進めません。大人または小人を1名以上選択してください。
+              </p>
+            ) : !isOptionAllocationComplete ? (
+              <p className="text-[11px] font-bold text-rose-600">
+                ※ 予約人数（{totalGuests}名）分のオプションがすべて選択されていません（残り {remainingOptionGuests}名）。全員分を選択してください。
+              </p>
+            ) : null}
+
             <button
+              id="btn-booking-step2-next"
               type="button"
+              disabled={!canProceedStep2}
               onClick={() => {
-                if (!customerName.trim()) {
-                  setFormError('ご予約者様のお名前をご入力ください。');
+                if (!hasValidGuestCount) {
+                  setFormError('ご利用人数を1名以上選択してください。');
+                  return;
+                }
+                if (!isOptionAllocationComplete) {
+                  setFormError(
+                    `オプションの合計人数を予約人数（${totalGuests}名）と同じになるように選択してください（残り ${remainingOptionGuests}名）。`
+                  );
                   return;
                 }
                 setFormError('');
                 setStep(3);
               }}
-              className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-6 py-3 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm shadow-md transition-all cursor-pointer"
+              className={`w-full sm:w-auto flex items-center justify-center gap-1.5 px-6 py-3 rounded-2xl font-bold text-sm shadow-md transition-all ${
+                canProceedStep2
+                  ? 'bg-sky-600 hover:bg-sky-700 text-white cursor-pointer'
+                  : 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
+              }`}
             >
-              <span>次へ：確認とお支払い</span>
+              <span>
+                {!hasValidGuestCount
+                  ? '人数未選択（0名・選択不可）'
+                  : !isOptionAllocationComplete
+                  ? `オプションを全員分選択してください（残り ${remainingOptionGuests}名）`
+                  : '次へ：確認とお支払い'}
+              </span>
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
@@ -1109,7 +1464,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
 
       {/* STEP 3: お客様情報・決済・確定 */}
       {step === 3 && (
-        <div className="space-y-5 bg-white p-6 rounded-3xl border border-slate-100 shadow-md">
+        <div className="space-y-5 bg-white text-slate-900 p-6 rounded-3xl border border-slate-100 shadow-md">
           {/* Top-Left Back Button inside Step 3 */}
           <div className="flex items-center justify-between gap-2">
             <button
@@ -1140,7 +1495,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-y-1 text-slate-600 pt-1">
+            <div className="grid grid-cols-2 gap-y-1.5 text-slate-600 pt-1">
               <span>ご利用日:</span>
               <strong className="text-slate-900 text-right">{selectedDate}</strong>
 
@@ -1152,14 +1507,9 @@ export const BookingView: React.FC<BookingViewProps> = ({
                 大人 {adultCount}名{childCount > 0 ? ` / 小人 ${childCount}名` : ''}
               </strong>
 
-              <span>選択プラン:</span>
-              <strong className="text-slate-900 text-right truncate pl-2">
+              <span>選択オプション:</span>
+              <strong className="text-slate-900 text-right break-words pl-2">
                 {selectedOption}
-                {totalOptionPrice !== 0 && (
-                  <span className={totalOptionPrice > 0 ? ' text-amber-700 ml-1' : ' text-emerald-700 ml-1'}>
-                    ({totalOptionPrice > 0 ? `+¥${totalOptionPrice.toLocaleString()}` : `-¥${Math.abs(totalOptionPrice).toLocaleString()}`})
-                  </span>
-                )}
               </strong>
 
               <span>基本料金:</span>
@@ -1198,7 +1548,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 placeholder="例：日南 太郎"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-black placeholder:text-slate-400 focus:ring-2 focus:ring-sky-500 focus:outline-none bg-white"
               />
             </div>
 

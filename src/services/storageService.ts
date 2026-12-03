@@ -149,6 +149,39 @@ export const storageService = {
     return updatedTarget;
   },
 
+  completeReservationPayment(
+    reservation: Reservation,
+    paymentMethod: Reservation['paymentMethod']
+  ): Reservation {
+    const list = this.getAllReservations();
+    const nowStr = new Date().toLocaleString('ja-JP');
+    const paidRes: Reservation = {
+      ...reservation,
+      paymentMethod,
+      status: 'used',
+      usedAt: nowStr,
+    };
+
+    const exists = list.some(
+      (res) => res.id === reservation.id || res.ticketNumber === reservation.ticketNumber
+    );
+    const updatedList = exists
+      ? list.map((res) =>
+          res.id === reservation.id || res.ticketNumber === reservation.ticketNumber
+            ? { ...res, ...paidRes }
+            : res
+        )
+      : [paidRes, ...list];
+
+    try {
+      localStorage.setItem(RESERVATIONS_STORAGE_KEY, JSON.stringify(updatedList));
+      window.dispatchEvent(new CustomEvent('nichinan_data_update'));
+    } catch {
+      // ignore
+    }
+    return paidRes;
+  },
+
   deleteReservation(id: string): void {
     const list = this.getAllReservations();
     const updatedList = list.filter((res) => res.id !== id && res.ticketNumber !== id);
