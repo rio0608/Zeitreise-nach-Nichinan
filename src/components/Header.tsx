@@ -2,9 +2,6 @@ import React, { useState, useRef, useEffect } from 'react';
 import { TimeTheme } from '../types';
 import { Language, UI_TRANSLATIONS, SUPPORTED_LANGUAGES } from '../i18n/translations';
 import {
-  Sun,
-  Sunset,
-  Moon,
   ShieldCheck,
   Ticket,
   Sparkles,
@@ -106,31 +103,31 @@ export const Header: React.FC<HeaderProps> = ({
           : 'bg-gradient-to-r from-sky-100 via-cyan-50 to-amber-100 text-slate-900 border-sky-200'
       }`}
     >
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-2.5">
-        <div className="flex items-center justify-between gap-2">
+      <div className="max-w-5xl mx-auto px-3 sm:px-6 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           {/* Logo & Brand */}
           <button
             id="btn-nav-home"
             onClick={onGoHome}
-            className="flex items-center gap-2.5 text-left group focus:outline-none cursor-pointer"
+            className="flex items-center gap-2 sm:gap-2.5 text-left group focus:outline-none cursor-pointer min-w-0 flex-1 lg:flex-initial"
           >
-            <div className="w-11 h-11 rounded-2xl bg-white p-0.5 border-2 border-amber-300 flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform shrink-0 overflow-hidden ring-2 ring-orange-200/70">
+            <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-2xl bg-white p-0.5 border-2 border-amber-300 flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform shrink-0 overflow-hidden ring-2 ring-orange-200/70">
               <img
                 src={nichinanMascotIcon}
                 alt="日南観光 ゆるキャラ にちなんちゃん"
                 className="w-full h-full object-cover rounded-xl"
               />
             </div>
-            <div>
-              <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap">
                 <span
-                  className={`text-base sm:text-lg font-black tracking-tight font-['M_PLUS_Rounded_1c'] ${
+                  className={`text-sm sm:text-lg font-black tracking-tight font-['M_PLUS_Rounded_1c'] ${
                     currentTheme === 'night' ? 'text-white' : 'text-slate-900'
                   }`}
                 >
                   {t.brandTitle}
                 </span>
-                <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-black bg-gradient-to-r from-orange-500 to-amber-500 text-white tracking-wider shadow-2xs">
+                <span className="inline-block px-1 sm:px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-black bg-gradient-to-r from-orange-500 to-amber-500 text-white tracking-wider shadow-2xs">
                   {t.brandSub}
                 </span>
               </div>
@@ -148,12 +145,12 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           </button>
 
-          {/* Right Action buttons */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          {/* Right Action Controls: splits cleanly into Top-Right Lang + Full-Width Nav Grid on Mobile */}
+          <div className="contents lg:flex lg:items-center lg:gap-2">
             {/* Language Switcher: Quick Buttons (ja/en/zh) + Searchable Other Languages */}
-            <div ref={langMenuRef} className="relative">
+            <div ref={langMenuRef} className="relative shrink-0 ml-auto lg:ml-0">
               <div
-                className="flex items-center gap-0.5 bg-white/90 backdrop-blur-xs p-1 rounded-full border border-amber-200 text-xs shadow-2xs"
+                className="flex items-center gap-0.5 bg-white/90 backdrop-blur-xs p-0.5 sm:p-1 rounded-full border border-amber-200 text-xs shadow-2xs"
                 role="group"
                 aria-label={t.langLabel}
               >
@@ -164,7 +161,7 @@ export const Header: React.FC<HeaderProps> = ({
                     onSetLanguage('ja');
                     setIsLangMenuOpen(false);
                   }}
-                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap ${
                     currentLanguage === 'ja'
                       ? 'bg-orange-500 text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-amber-50'
@@ -179,7 +176,7 @@ export const Header: React.FC<HeaderProps> = ({
                     onSetLanguage('en');
                     setIsLangMenuOpen(false);
                   }}
-                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap ${
                     currentLanguage === 'en'
                       ? 'bg-orange-500 text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-amber-50'
@@ -194,7 +191,7 @@ export const Header: React.FC<HeaderProps> = ({
                     onSetLanguage('zh');
                     setIsLangMenuOpen(false);
                   }}
-                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap ${
                     currentLanguage === 'zh'
                       ? 'bg-orange-500 text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-amber-50'
@@ -214,7 +211,7 @@ export const Header: React.FC<HeaderProps> = ({
                   onClick={() => setIsLangMenuOpen((prev) => !prev)}
                   aria-expanded={isLangMenuOpen}
                   aria-haspopup="listbox"
-                  className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  className={`flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-full text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap ${
                     activeExtraLang
                       ? 'bg-orange-500 text-white shadow-xs'
                       : isLangMenuOpen
@@ -226,7 +223,7 @@ export const Header: React.FC<HeaderProps> = ({
                   {activeExtraLang ? (
                     <>
                       <span>{activeExtraLang.flag}</span>
-                      <span className="max-w-[68px] truncate">{activeExtraLang.shortLabel}</span>
+                      <span className="max-w-[56px] sm:max-w-[68px] truncate">{activeExtraLang.shortLabel}</span>
                     </>
                   ) : (
                     <>
@@ -245,7 +242,7 @@ export const Header: React.FC<HeaderProps> = ({
               {/* Searchable Language Dropdown Popover */}
               {isLangMenuOpen && (
                 <div
-                  className="absolute right-0 mt-2 w-72 sm:w-80 rounded-2xl bg-white border border-amber-200 shadow-2xl z-50 overflow-hidden text-slate-900"
+                  className="absolute right-0 mt-2 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-white border border-amber-200 shadow-2xl z-50 overflow-hidden text-slate-900"
                   role="dialog"
                   aria-label="言語検索メニュー"
                 >
@@ -327,52 +324,55 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </div>
 
-            {/* Model Course Suggestion button */}
-            <button
-              id="btn-header-course"
-              onClick={onOpenCourse}
-              className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-full bg-white hover:bg-amber-50 text-slate-800 text-xs font-bold border border-amber-200 transition-all shadow-2xs cursor-pointer"
-              title={t.courseBadge}
-            >
-              <Compass className="w-3.5 h-3.5 text-orange-500" />
-              <span className="hidden sm:inline">{t.navCourse}</span>
-            </button>
+            {/* Action Navigation Buttons: fully visible on mobile and desktop */}
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 w-full lg:w-auto">
+              {/* Model Course Suggestion button */}
+              <button
+                id="btn-header-course"
+                onClick={onOpenCourse}
+                className="flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-white hover:bg-amber-50 text-slate-800 text-xs font-bold border border-amber-200 transition-all shadow-2xs cursor-pointer whitespace-nowrap"
+                title={t.courseBadge}
+              >
+                <Compass className="w-3.5 h-3.5 text-orange-500 shrink-0" />
+                <span className="truncate">{t.navCourse}</span>
+              </button>
 
-            {/* Direct Booking button */}
-            <button
-              id="btn-header-booking"
-              onClick={onGoToBooking}
-              className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-500 hover:to-orange-500 text-slate-950 text-xs font-black shadow-sm transition-all cursor-pointer"
-            >
-              <span>{t.navBooking}</span>
-            </button>
+              {/* Direct Booking button */}
+              <button
+                id="btn-header-booking"
+                onClick={onGoToBooking}
+                className="flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-500 hover:to-orange-500 text-slate-950 text-xs font-black shadow-sm transition-all cursor-pointer whitespace-nowrap"
+              >
+                <span className="truncate">{t.navBooking}</span>
+              </button>
 
-            {/* My Ticket button if user has reservations */}
-            <button
-              id="btn-header-my-tickets"
-              onClick={onOpenMyTickets}
-              className="relative flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-white hover:bg-amber-50 text-slate-800 text-xs font-bold border border-amber-200 transition-all shadow-2xs cursor-pointer"
-              title={t.ticketSavedNotice}
-            >
-              <Ticket className="w-3.5 h-3.5 text-orange-500" />
-              <span className="hidden md:inline">{t.navMyTickets}</span>
-              {myTicketCount > 0 && (
-                <span className="w-4 h-4 rounded-full bg-orange-500 text-white font-bold text-[10px] flex items-center justify-center">
-                  {myTicketCount}
-                </span>
-              )}
-            </button>
+              {/* My Ticket button if user has reservations */}
+              <button
+                id="btn-header-my-tickets"
+                onClick={onOpenMyTickets}
+                className="relative flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-white hover:bg-amber-50 text-slate-800 text-xs font-bold border border-amber-200 transition-all shadow-2xs cursor-pointer whitespace-nowrap"
+                title={t.ticketSavedNotice}
+              >
+                <Ticket className="w-3.5 h-3.5 text-orange-500 shrink-0" />
+                <span className="truncate">{t.navMyTickets}</span>
+                {myTicketCount > 0 && (
+                  <span className="w-4 h-4 rounded-full bg-orange-500 text-white font-bold text-[10px] flex items-center justify-center shrink-0">
+                    {myTicketCount}
+                  </span>
+                )}
+              </button>
 
-            {/* Staff / Admin Login Button */}
-            <button
-              id="btn-header-admin-login"
-              onClick={onOpenAdmin}
-              className="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-full bg-slate-800 hover:bg-slate-900 text-amber-200 text-xs font-semibold border border-slate-700 transition-all cursor-pointer"
-              title={t.navAdmin}
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-              <span className="hidden lg:inline">{t.navAdmin}</span>
-            </button>
+              {/* Staff / Admin Login Button */}
+              <button
+                id="btn-header-admin-login"
+                onClick={onOpenAdmin}
+                className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-800 hover:bg-slate-900 text-amber-200 text-xs font-semibold border border-slate-700 transition-all cursor-pointer whitespace-nowrap"
+                title={t.navAdmin}
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span className="truncate">{t.navAdmin}</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -418,6 +418,8 @@ export const Header: React.FC<HeaderProps> = ({
 
           <div className="flex items-center gap-1 bg-white/90 p-1 rounded-full border border-slate-200/90 text-[11px] shadow-2xs">
             <button
+              id="btn-theme-auto"
+              type="button"
               onClick={() => onSetOverride(null)}
               className={`px-2.5 py-0.5 rounded-full transition-all cursor-pointer ${
                 manualOverride === null
@@ -426,60 +428,6 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             >
               {t.themeAuto}
-            </button>
-
-            <button
-              onClick={() => onSetOverride('day')}
-              className={`flex items-center gap-1 px-2.5 py-0.5 rounded-full transition-all cursor-pointer ${
-                currentTheme === 'day' && manualOverride === 'day'
-                  ? 'bg-sky-500 text-white font-bold shadow-xs'
-                  : 'text-slate-600 hover:text-sky-800 hover:bg-sky-50'
-              }`}
-            >
-              <Sun
-                className={`w-3 h-3 ${
-                  currentTheme === 'day' && manualOverride === 'day'
-                    ? 'text-yellow-200'
-                    : 'text-sky-500'
-                }`}
-              />
-              <span>{t.themeDay}</span>
-            </button>
-
-            <button
-              onClick={() => onSetOverride('sunset')}
-              className={`flex items-center gap-1 px-2.5 py-0.5 rounded-full transition-all cursor-pointer ${
-                currentTheme === 'sunset' && manualOverride === 'sunset'
-                  ? 'bg-gradient-to-r from-orange-500 to-rose-600 text-white font-bold shadow-xs'
-                  : 'text-slate-600 hover:text-orange-800 hover:bg-orange-50'
-              }`}
-            >
-              <Sunset
-                className={`w-3 h-3 ${
-                  currentTheme === 'sunset' && manualOverride === 'sunset'
-                    ? 'text-amber-100'
-                    : 'text-orange-500'
-                }`}
-              />
-              <span>{t.themeSunset}</span>
-            </button>
-
-            <button
-              onClick={() => onSetOverride('night')}
-              className={`flex items-center gap-1 px-2.5 py-0.5 rounded-full transition-all cursor-pointer ${
-                currentTheme === 'night' && manualOverride === 'night'
-                  ? 'bg-indigo-700 text-white font-bold shadow-xs'
-                  : 'text-slate-600 hover:text-indigo-800 hover:bg-indigo-50'
-              }`}
-            >
-              <Moon
-                className={`w-3 h-3 ${
-                  currentTheme === 'night' && manualOverride === 'night'
-                    ? 'text-indigo-200'
-                    : 'text-indigo-500'
-                }`}
-              />
-              <span>{t.themeNight}</span>
             </button>
           </div>
         </div>

@@ -187,16 +187,20 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
   return (
     <div className="space-y-6 pb-20">
       {/* Top Navigation & Breadcrumb */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         <button
+          id="btn-course-back-to-list"
+          type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 bg-white/80 hover:bg-white px-3 py-1.5 rounded-full border border-slate-200 transition-colors shadow-xs"
+          className="inline-flex items-center gap-2 text-xs sm:text-sm font-extrabold text-slate-900 bg-white hover:bg-sky-50 px-4 py-2 rounded-full border-2 border-sky-500 shadow-md hover:shadow-lg transition-all cursor-pointer active:scale-95"
         >
-          <ChevronLeft className="w-4 h-4" />
-          <span>ホームへ戻る</span>
+          <span className="w-5 h-5 rounded-full bg-sky-600 text-white flex items-center justify-center shrink-0">
+            <ChevronLeft className="w-3.5 h-3.5 stroke-[2.75]" />
+          </span>
+          <span>観光スポット一覧へ戻る</span>
         </button>
 
-        <span className="text-[11px] font-bold text-amber-900 bg-amber-100 px-2.5 py-1 rounded-full border border-amber-300">
+        <span className="text-[11px] font-bold text-amber-900 bg-amber-100 px-2.5 py-1 rounded-full border border-amber-300 shadow-xs">
           🗺️ 日南モデルコース自動提案
         </span>
       </div>

@@ -3,8 +3,8 @@ import sunmesseImg from '../assets/images/nichinan_sunmesse_moai_1793858000688.j
 import udoShrineImg from '../assets/images/nichinan_udo_shrine_1793858000700.jpg';
 import obiCastleImg from '../assets/images/obi_castle_town_real.jpg';
 import coastPhoenixImg from '../assets/images/nichinan_coast_phoenix_1793858002451.jpg';
-import inohaeValleyImg from '../assets/images/inohae_valley_moss_1793858496622.jpg';
-import horikawaCanalImg from '../assets/images/nichinan_horikawa_canal_1793858002104.jpg';
+import inohaeValleyImg from '../assets/images/inohae_valley_moss_real.jpg';
+import horikawaCanalImg from '../assets/images/nichinan_horikawa_canal_real.jpg';
 import katsuoAburiImg from '../assets/images/nichinan_katsuo_aburi_real.jpg';
 import aburatsuBarImg from '../assets/images/aburatsu_red_brick_real.jpg';
 import nangoOnsenImg from '../assets/images/nango_seaside_onsen_real.jpg';

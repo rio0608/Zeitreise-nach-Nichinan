@@ -44,6 +44,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [isChangingPw, setIsChangingPw] = useState<boolean>(false);
 
   useEffect(() => {
+    window.scrollTo(0, 0);
     fetch('/api/admin/status')
       .then((res) => res.json())
       .then((data: { usingEnvPasscode?: boolean }) => {
@@ -167,20 +168,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 self-end sm:self-auto">
+        <div className="flex flex-wrap items-center justify-end gap-2 self-end sm:self-auto w-full sm:w-auto">
           {/* Quick QR Scanner Button */}
           <button
             id="btn-admin-open-qr-scanner"
+            type="button"
             onClick={onOpenScanner}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-bold text-xs shadow-lg transition-all"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-bold text-xs shadow-lg transition-all cursor-pointer"
           >
             <Camera className="w-4 h-4" />
             <span>QRスキャナー起動</span>
           </button>
 
           <button
+            type="button"
             onClick={onLogout}
-            className="flex items-center gap-1 px-3 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition-colors"
+            className="flex items-center gap-1 px-3 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition-colors cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>ログアウト</span>
@@ -276,18 +279,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 w-full sm:w-auto">
             <input
               type="text"
               placeholder="お名前や番号で検索..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs text-slate-800"
+              className="flex-1 min-w-0 px-3 py-1.5 rounded-xl border border-slate-200 text-xs text-slate-800"
             />
 
             <button
               onClick={onRefresh}
-              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors"
+              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors shrink-0"
               title="データを再読み込み"
             >
               <RefreshCw className="w-4 h-4" />
@@ -296,7 +299,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
 
         {/* Spot Filter Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5 pb-1 text-xs">
           <button
             onClick={() => setSelectedSpotFilter('all')}
             className={`px-3 py-1 rounded-lg font-medium transition-colors shrink-0 ${

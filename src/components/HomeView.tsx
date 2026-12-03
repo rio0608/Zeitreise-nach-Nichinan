@@ -19,6 +19,8 @@ import {
   Info,
   Navigation,
   RotateCw,
+  RotateCcw,
+  Search,
   Locate,
   AlertCircle,
   Activity,
@@ -71,6 +73,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [onlyReservationRequired, setOnlyReservationRequired] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
+
+  const handleResetFilters = useCallback(() => {
+    setOnlyFavorites(false);
+    setTimeFilter('all');
+    setSelectedCategory('all');
+    setOnlyReservationRequired(false);
+    setCongestionFilter('all');
+    setSearchQuery('');
+    setSortBy('default');
+  }, []);
 
   // Keep favorites synced across tabs/updates
   React.useEffect(() => {
@@ -477,13 +489,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
 
         {/* Primary Filter Tabs: All / Day / Sunset / Night / Favorites */}
-        <div className="bg-slate-200/60 p-1.5 rounded-2xl flex items-center gap-1.5 overflow-x-auto shadow-inner">
+        <div className="bg-slate-200/60 p-1.5 rounded-2xl flex flex-wrap sm:flex-nowrap items-center gap-1.5 shadow-inner">
           <button
             onClick={() => {
               setOnlyFavorites(false);
               setTimeFilter('all');
             }}
-            className={`flex-1 min-w-[80px] py-2 px-3 rounded-xl text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer shrink-0 ${
+            className={`flex-1 min-w-[calc(33%-6px)] sm:min-w-0 py-2 px-2.5 sm:px-3 rounded-xl text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer ${
               !onlyFavorites && timeFilter === 'all'
                 ? 'bg-white text-slate-900 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
@@ -497,14 +509,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
               setOnlyFavorites(false);
               setTimeFilter('day');
             }}
-            className={`flex-1 min-w-[120px] py-2 px-3 rounded-xl text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer shrink-0 ${
+            className={`flex-1 min-w-[calc(33%-6px)] sm:min-w-0 py-2 px-2.5 sm:px-3 rounded-xl text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer ${
               !onlyFavorites && timeFilter === 'day'
                 ? 'bg-sky-600 text-white shadow-sm'
                 : 'text-slate-700 hover:text-sky-800 hover:bg-white/60'
             }`}
           >
             <Sun
-              className={`w-3.5 h-3.5 ${
+              className={`w-3.5 h-3.5 shrink-0 ${
                 !onlyFavorites && timeFilter === 'day' ? 'text-yellow-200' : 'text-sky-500'
               }`}
             />
@@ -516,14 +528,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
               setOnlyFavorites(false);
               setTimeFilter('sunset');
             }}
-            className={`flex-1 min-w-[120px] py-2 px-3 rounded-xl text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer shrink-0 ${
+            className={`flex-1 min-w-[calc(33%-6px)] sm:min-w-0 py-2 px-2.5 sm:px-3 rounded-xl text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer ${
               !onlyFavorites && timeFilter === 'sunset'
                 ? 'bg-gradient-to-r from-orange-500 to-rose-500 text-white shadow-sm'
                 : 'text-slate-700 hover:text-orange-700 hover:bg-white/60'
             }`}
           >
             <Sunset
-              className={`w-3.5 h-3.5 ${
+              className={`w-3.5 h-3.5 shrink-0 ${
                 !onlyFavorites && timeFilter === 'sunset' ? 'text-amber-100' : 'text-orange-500'
               }`}
             />
@@ -535,13 +547,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
               setOnlyFavorites(false);
               setTimeFilter('night');
             }}
-            className={`flex-1 min-w-[130px] py-2 px-3 rounded-xl text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer shrink-0 ${
+            className={`flex-1 min-w-[calc(45%-6px)] sm:min-w-0 py-2 px-2.5 sm:px-3 rounded-xl text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer ${
               !onlyFavorites && timeFilter === 'night'
                 ? 'bg-indigo-700 text-white shadow-sm'
                 : 'text-slate-700 hover:text-slate-900 hover:bg-white/50'
             }`}
           >
-            <Moon className="w-3.5 h-3.5 text-indigo-300" />
+            <Moon className="w-3.5 h-3.5 shrink-0 text-indigo-300" />
             <span>{t.tabNight}</span>
           </button>
 
@@ -551,20 +563,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
               setOnlyFavorites(true);
               setTimeFilter('all');
             }}
-            className={`flex-1 min-w-[125px] py-2 px-3 rounded-xl text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer shrink-0 ${
+            className={`flex-1 min-w-[calc(45%-6px)] sm:min-w-0 py-2 px-2.5 sm:px-3 rounded-xl text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer ${
               onlyFavorites
                 ? 'bg-rose-600 text-white shadow-sm'
                 : 'text-slate-700 hover:text-rose-700 hover:bg-white/60'
             }`}
           >
             <Heart
-              className={`w-3.5 h-3.5 ${
+              className={`w-3.5 h-3.5 shrink-0 ${
                 onlyFavorites ? 'fill-white text-white' : 'fill-rose-100 text-rose-500'
               }`}
             />
             <span>{t.tabFavorites}</span>
             <span
-              className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
                 onlyFavorites
                   ? 'bg-white/25 text-white'
                   : 'bg-rose-100 text-rose-700'
@@ -578,7 +590,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         {/* Sub-Filters: Category & Reservation Only & Search */}
         <div className="bg-white p-3.5 rounded-2xl border border-slate-200/80 flex flex-wrap items-center justify-between gap-3 text-xs">
           {/* Categories */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-slate-400 font-semibold text-[11px] shrink-0">{t.categoryLabel}</span>
             {[
               { id: 'all', label: t.catAll },
@@ -602,9 +614,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
             ))}
           </div>
 
-          {/* Reservation Toggle & Search */}
-          <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
-            <label className="flex items-center gap-1.5 cursor-pointer select-none text-slate-700 font-bold">
+          {/* Reservation Toggle & Search & Reset */}
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto justify-between sm:justify-end">
+            <label className="flex items-center gap-1.5 cursor-pointer select-none text-slate-700 font-bold shrink-0">
               <input
                 type="checkbox"
                 checked={onlyReservationRequired}
@@ -614,13 +626,40 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <span className="text-amber-800">{t.reservationOnly}</span>
             </label>
 
-            <input
-              type="text"
-              placeholder={t.searchPlaceholder}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="px-2.5 py-1 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500 w-36 sm:w-44"
-            />
+            <div className="flex items-center gap-1.5 flex-1 sm:flex-initial min-w-0 justify-end">
+              <div className="relative flex-1 sm:flex-initial min-w-0">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="input-spot-search"
+                  type="text"
+                  placeholder={t.searchPlaceholder}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-7 pr-2.5 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500 w-full sm:w-44"
+                />
+              </div>
+
+              <button
+                id="btn-spot-search-reset"
+                type="button"
+                onClick={handleResetFilters}
+                className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                  searchQuery.trim() !== '' ||
+                  selectedCategory !== 'all' ||
+                  timeFilter !== 'all' ||
+                  onlyFavorites ||
+                  onlyReservationRequired ||
+                  congestionFilter !== 'all' ||
+                  sortBy !== 'default'
+                    ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-300 shadow-2xs'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
+                }`}
+                title={t.resetFilters}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{currentLanguage === 'ja' ? 'リセット' : currentLanguage === 'zh' ? '重置' : 'Reset'}</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -997,15 +1036,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </p>
                 <button
                   type="button"
-                  onClick={() => {
-                    setOnlyFavorites(false);
-                    setTimeFilter('all');
-                    setSelectedCategory('all');
-                    setOnlyReservationRequired(false);
-                    setCongestionFilter('all');
-                    setSearchQuery('');
-                    setSortBy('default');
-                  }}
+                  onClick={handleResetFilters}
                   className="mt-3 px-3 py-1.5 rounded-lg bg-sky-100 text-sky-700 text-xs font-bold hover:bg-sky-200 cursor-pointer"
                 >
                   {t.resetFilters}

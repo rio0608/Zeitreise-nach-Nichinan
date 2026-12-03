@@ -141,10 +141,12 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
           REAL PHOTOGRAPHIC SLIDER (実際の日南観光スポット写真スライド)
          ========================================================================= */}
       <div
-        className="relative h-80 sm:h-96 md:h-[420px] w-full overflow-hidden"
+        className="relative w-full overflow-hidden"
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
+        {/* Photo Stage */}
+        <div className="relative h-56 sm:h-96 md:h-[420px] w-full overflow-hidden">
           {/* Photos Slides Stack with Crossfade */}
           {slides.map((slide, idx) => {
             const isActive = idx === currentSlideIndex;
@@ -175,18 +177,18 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
                   }}
                 />
 
-                {/* Bottom scrim only for text legibility while keeping the photo bright and clear */}
-                <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-slate-950/75 via-slate-950/25 to-transparent pointer-events-none" />
+                {/* Bottom scrim for desktop text legibility while keeping the photo bright and clear */}
+                <div className="hidden sm:block absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-slate-950/80 via-slate-950/30 to-transparent pointer-events-none" />
               </div>
             );
           })}
 
           {/* Top Header Bar inside Visual */}
-          <div className="absolute top-4 inset-x-4 sm:top-5 sm:inset-x-6 z-20 flex items-center justify-between gap-3">
+          <div className="absolute top-3 inset-x-3 sm:top-5 sm:inset-x-6 z-20 flex items-center justify-between gap-2 pointer-events-none">
             {/* Mode & Theme Badge + Filter Chips */}
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-2 flex-wrap pointer-events-auto">
               <div
-                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full backdrop-blur-md border text-white text-xs font-bold shadow-lg ${
+                className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full backdrop-blur-md border text-white text-[10px] sm:text-xs font-bold shadow-lg ${
                   theme === 'day'
                     ? 'bg-sky-900/80 border-sky-300/50'
                     : theme === 'sunset'
@@ -196,17 +198,17 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
               >
                 {theme === 'day' ? (
                   <>
-                    <Sun className="w-3.5 h-3.5 text-yellow-300" />
+                    <Sun className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-yellow-300 shrink-0" />
                     <span>昼モード（青い海と太陽｜06:00〜15:59）</span>
                   </>
                 ) : theme === 'sunset' ? (
                   <>
-                    <Sunset className="w-3.5 h-3.5 text-amber-200" />
+                    <Sunset className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-200 shrink-0" />
                     <span>夕方サンセット（茜色の水平線・日没 {sunsetTime}）</span>
                   </>
                 ) : (
                   <>
-                    <Moon className="w-3.5 h-3.5 text-indigo-300" />
+                    <Moon className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-indigo-300 shrink-0" />
                     <span>夜モード（竹灯籠＆満天の星｜18:00〜）</span>
                   </>
                 )}
@@ -260,14 +262,19 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
                 </button>
               </div>
             </div>
-
           </div>
 
-          {/* Left / Right Navigation Arrow Buttons */}
+          {/* Left / Right Navigation Arrow Buttons (Always z-30, never covered by text!) */}
           <button
+            id="btn-slider-prev"
             type="button"
-            onClick={handlePrevSlide}
-            className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/45 hover:bg-black/75 text-white flex items-center justify-center backdrop-blur-md border border-white/20 transition-all hover:scale-105 active:scale-95 shadow-xl"
+            onClick={(e) => {
+              e.stopPropagation();
+              handlePrevSlide();
+            }}
+            onTouchStart={(e) => e.stopPropagation()}
+            onTouchEnd={(e) => e.stopPropagation()}
+            className="absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2 z-30 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center backdrop-blur-md border border-white/30 transition-all hover:scale-105 active:scale-95 shadow-xl cursor-pointer"
             aria-label="前の絶景写真へ"
             title="前の絶景写真へ"
           >
@@ -275,93 +282,102 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
           </button>
 
           <button
+            id="btn-slider-next"
             type="button"
-            onClick={handleNextSlide}
-            className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/45 hover:bg-black/75 text-white flex items-center justify-center backdrop-blur-md border border-white/20 transition-all hover:scale-105 active:scale-95 shadow-xl"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleNextSlide();
+            }}
+            onTouchStart={(e) => e.stopPropagation()}
+            onTouchEnd={(e) => e.stopPropagation()}
+            className="absolute right-2.5 sm:right-3 top-1/2 -translate-y-1/2 z-30 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center backdrop-blur-md border border-white/30 transition-all hover:scale-105 active:scale-95 shadow-xl cursor-pointer"
             aria-label="次の絶景写真へ"
             title="次の絶景写真へ"
           >
             <ChevronRight className="w-6 h-6" />
           </button>
 
-          {/* Bottom Overlay: Active Spot Details & Quick Actions */}
-          <div className="absolute bottom-0 inset-x-0 z-20 p-4 sm:p-6 pb-4 flex flex-col justify-end">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-              {/* Spot Information */}
-              <div className="space-y-1 max-w-2xl text-left">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[11px] font-bold text-amber-300 bg-amber-950/80 border border-amber-500/40 px-2 py-0.5 rounded-md backdrop-blur-xs">
-                    {currentSlide.tag}
-                  </span>
-                  <span className="text-[11px] text-white/90 font-medium flex items-center gap-1 bg-black/40 px-2 py-0.5 rounded-md backdrop-blur-xs">
-                    <MapPin className="w-3 h-3 text-sky-400" />
-                    {slideArea}
-                  </span>
-                  <span className="text-[10px] text-white/70 sm:hidden">
-                    {currentSlideIndex + 1}/{slides.length}
-                  </span>
-                </div>
+          {/* Slide Counter Pill on Mobile Photo */}
+          <span className="sm:hidden absolute bottom-2.5 right-3 z-20 text-[10px] font-bold text-white bg-black/60 backdrop-blur-xs px-2 py-0.5 rounded-full border border-white/20">
+            {currentSlideIndex + 1} / {slides.length}
+          </span>
+        </div>
 
-                <h3 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-white tracking-tight drop-shadow-lg flex items-center gap-2">
-                  <span>{slideTitle}</span>
-                </h3>
-
-                <p className="text-xs sm:text-sm text-slate-200 line-clamp-2 drop-shadow font-medium leading-relaxed">
-                  {slideHighlight}
-                </p>
+        {/* Spot Details & Quick Actions: clean dark panel below photo on mobile, overlaid bottom bar with side clearance on sm+ */}
+        <div className="relative sm:absolute sm:bottom-0 sm:inset-x-0 z-20 bg-slate-950/95 sm:bg-transparent p-4 sm:px-16 sm:pb-4 sm:pt-8 border-t border-white/10 sm:border-t-0 flex flex-col justify-end">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
+            {/* Spot Information */}
+            <div className="space-y-1 max-w-2xl text-left">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[11px] font-bold text-amber-300 bg-amber-950/80 border border-amber-500/40 px-2 py-0.5 rounded-md backdrop-blur-xs">
+                  {currentSlide.tag}
+                </span>
+                <span className="text-[11px] text-white/90 font-medium flex items-center gap-1 bg-white/10 sm:bg-black/40 px-2 py-0.5 rounded-md backdrop-blur-xs">
+                  <MapPin className="w-3 h-3 text-sky-400" />
+                  {slideArea}
+                </span>
               </div>
 
-              {/* Action Buttons for this spot */}
-              <div className="flex items-center gap-2 shrink-0 pt-1 md:pt-0">
-                {currentSlide.requiresReservation && onBookSpot ? (
-                  <button
-                    type="button"
-                    onClick={() => onBookSpot(currentSlide.spotId)}
-                    className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white text-xs font-bold shadow-lg hover:shadow-xl transition-all hover:scale-105 active:scale-95 cursor-pointer"
-                  >
-                    <CalendarCheck className="w-3.5 h-3.5" />
-                    <span>
-                      {currentSlide.reservationType === 'group_only'
-                        ? t.bookGroupTicket || '団体・事前予約する'
-                        : t.bookTicket}
-                    </span>
-                  </button>
-                ) : null}
+              <h3 className="text-lg sm:text-2xl md:text-3xl font-extrabold text-white tracking-tight drop-shadow-lg flex items-center gap-2">
+                <span>{slideTitle}</span>
+              </h3>
 
-                {onSelectSpot && (
-                  <button
-                    type="button"
-                    onClick={() => onSelectSpot(currentSlide.spotId)}
-                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/20 hover:bg-white/30 text-white text-xs font-bold backdrop-blur-md border border-white/30 transition-all hover:scale-105 active:scale-95 shadow-md cursor-pointer"
-                  >
-                    <span>{currentLanguage === 'ja' ? 'スポット詳細へ' : t.showSpotDetails}</span>
-                  </button>
-                )}
-              </div>
+              <p className="text-xs sm:text-sm text-slate-200 line-clamp-2 drop-shadow font-medium leading-relaxed">
+                {slideHighlight}
+              </p>
             </div>
 
-            {/* Bottom Controls Row: Slide Pagination Dots */}
-            <div className="mt-3.5 pt-2 border-t border-white/15 flex items-center justify-end gap-3">
-              {/* Slide Thumbnail Dots (Interactive) */}
-              <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto max-w-full">
-                {slides.map((s, idx) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => setCurrentSlideIndex(idx)}
-                    className={`h-2 sm:h-2.5 rounded-full transition-all duration-300 shrink-0 ${
-                      idx === currentSlideIndex
-                        ? 'w-6 sm:w-8 bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.8)]'
-                        : 'w-2 sm:w-2.5 bg-white/40 hover:bg-white/80'
-                    }`}
-                    title={`${idx + 1}: ${s.title}`}
-                    aria-label={`スライド ${idx + 1}: ${s.title}`}
-                  />
-                ))}
-              </div>
+            {/* Action Buttons for this spot */}
+            <div className="flex flex-wrap items-center gap-2 shrink-0 pt-1 md:pt-0">
+              {currentSlide.requiresReservation && onBookSpot ? (
+                <button
+                  type="button"
+                  onClick={() => onBookSpot(currentSlide.spotId)}
+                  className="flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white text-xs font-bold shadow-lg hover:shadow-xl transition-all hover:scale-105 active:scale-95 cursor-pointer"
+                >
+                  <CalendarCheck className="w-3.5 h-3.5" />
+                  <span>
+                    {currentSlide.reservationType === 'group_only'
+                      ? t.bookGroupTicket || '団体・事前予約する'
+                      : t.bookTicket}
+                  </span>
+                </button>
+              ) : null}
+
+              {onSelectSpot && (
+                <button
+                  type="button"
+                  onClick={() => onSelectSpot(currentSlide.spotId)}
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/20 hover:bg-white/30 text-white text-xs font-bold backdrop-blur-md border border-white/30 transition-all hover:scale-105 active:scale-95 shadow-md cursor-pointer"
+                >
+                  <span>{currentLanguage === 'ja' ? 'スポット詳細へ' : t.showSpotDetails}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Bottom Controls Row: Slide Pagination Dots */}
+          <div className="mt-3 sm:mt-3.5 pt-2 border-t border-white/15 flex items-center justify-end gap-3">
+            {/* Slide Thumbnail Dots (Interactive) */}
+            <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto max-w-full">
+              {slides.map((s, idx) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setCurrentSlideIndex(idx)}
+                  className={`h-2 sm:h-2.5 rounded-full transition-all duration-300 shrink-0 cursor-pointer ${
+                    idx === currentSlideIndex
+                      ? 'w-6 sm:w-8 bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.8)]'
+                      : 'w-2 sm:w-2.5 bg-white/40 hover:bg-white/80'
+                  }`}
+                  title={`${idx + 1}: ${s.title}`}
+                  aria-label={`スライド ${idx + 1}: ${s.title}`}
+                />
+              ))}
             </div>
           </div>
         </div>
+      </div>
 
       {/* =========================================================================
           INTERACTIVE THUMBNAIL BAR (ALL 11 SPOTS QUICK JUMP)

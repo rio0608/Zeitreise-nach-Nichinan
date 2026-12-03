@@ -109,6 +109,13 @@ export default function App() {
     };
   }, [reloadData]);
 
+  // Ensure Admin view always opens at the very top of the page
+  useEffect(() => {
+    if (currentView === 'admin') {
+      window.scrollTo(0, 0);
+    }
+  }, [currentView]);
+
   // Filter user's own tickets
   const myReservations = reservations.filter((r) => myReservationIds.includes(r.id));
 
@@ -280,6 +287,7 @@ export default function App() {
           setIsAdminLoginOpen(false);
           setStaffToken(token);
           setCurrentView('admin');
+          window.scrollTo(0, 0);
         }}
       />
 
@@ -319,7 +327,7 @@ export default function App() {
             </span>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-4 gap-y-2">
             <button
               onClick={() => setIsHelpModalOpen(true)}
               className="hover:underline text-sky-700 font-bold flex items-center gap-1"
@@ -349,6 +357,7 @@ export default function App() {
               onClick={() => {
                 if (isAdminLoggedIn) {
                   setCurrentView('admin');
+                  window.scrollTo(0, 0);
                 } else {
                   setIsAdminLoginOpen(true);
                 }

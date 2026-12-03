@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import jsQR from 'jsqr';
 import { Reservation } from '../types';
 import { storageService } from '../services/storageService';
 import {
@@ -6,9 +7,9 @@ import {
   X,
   CheckCircle2,
   AlertTriangle,
-  Sparkles,
   Ticket,
   Play,
+  ImagePlus,
 } from 'lucide-react';
 
 interface QrScannerModalProps {
@@ -32,9 +33,14 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   } | null>(null);
 
   const [cameraActive, setCameraActive] = useState<boolean>(false);
+  const [isStartingCamera, setIsStartingCamera] = useState<boolean>(false);
   const [cameraError, setCameraError] = useState<string>('');
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const lastDecodedRef = useRef<{ value: string; at: number } | null>(null);
+  const isMountedOpenRef = useRef<boolean>(false);
 
   // Play pleasant chime on check-in success
   const playSuccessChime = () => {
@@ -56,95 +62,215 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
     }
   };
 
-  const startCamera = async () => {
-    setCameraError('');
-    try {
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment' },
-        });
-        streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-        }
-        setCameraActive(true);
-      } else {
-        setCameraError('お使いのブラウザではカメラAPIが非対応です。以下のテストスキャンまたは番号照合をご利用ください。');
-      }
-    } catch (err) {
-      console.warn('Camera access denied or unavailable', err);
-      setCameraError('カメラの起動に失敗しました（権限未許可または非対応環境）。下の「クイック・テストスキャン」または手動番号照合をご利用ください。');
-      setCameraActive(false);
-    }
-  };
-
-  const stopCamera = () => {
+  const stopCamera = useCallback(() => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
     setCameraActive(false);
-  };
+    setIsStartingCamera(false);
+  }, []);
+
+  const startCamera = useCallback(async () => {
+    setCameraError('');
+    setIsStartingCamera(true);
+
+    // Stop any previous stream first
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setCameraError(
+          'このブラウザ／表示環境ではライブカメラが利用できません。下の「カメラ撮影・画像読取」または自動・手動スキャンをご利用ください。'
+        );
+        setIsStartingCamera(false);
+        return;
+      }
+
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false,
+        });
+      } catch {
+        // Fallback for devices/desktops where environment facingMode constraint fails
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false,
+        });
+      }
+
+      if (!isMountedOpenRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+
+      streamRef.current = stream;
+      const videoEl = videoRef.current;
+      if (videoEl) {
+        videoEl.srcObject = stream;
+        try {
+          await videoEl.play();
+        } catch {
+          // autoPlay/playsInline handles playback once metadata loads
+        }
+      }
+      setCameraActive(true);
+      setIsStartingCamera(false);
+    } catch (err) {
+      console.warn('Camera access denied or unavailable', err);
+      setCameraError(
+        'カメラを起動できませんでした（カメラ権限が未許可、または埋め込み画面で制限されています）。下の「カメラ撮影・画像読取」「自動スキャン実行」「手動番号照合」をご利用ください。'
+      );
+      setCameraActive(false);
+      setIsStartingCamera(false);
+    }
+  }, []);
 
   useEffect(() => {
+    isMountedOpenRef.current = isOpen;
     if (isOpen) {
+      lastDecodedRef.current = null;
       startCamera();
     } else {
       stopCamera();
       setScanResult(null);
+      setCameraError('');
     }
     return () => {
+      isMountedOpenRef.current = false;
       stopCamera();
     };
-  }, [isOpen]);
+  }, [isOpen, startCamera, stopCamera]);
 
-  const processTicketVerification = (codeOrPayload: string) => {
-    let searchTicketNum = codeOrPayload.trim();
-    let searchId = codeOrPayload.trim();
+  const processTicketVerification = useCallback(
+    (codeOrPayload: string) => {
+      let searchTicketNum = codeOrPayload.trim();
+      let searchId = codeOrPayload.trim();
 
-    try {
-      const parsed = JSON.parse(codeOrPayload);
-      if (parsed.ticket) searchTicketNum = parsed.ticket;
-      if (parsed.id) searchId = parsed.id;
-    } catch {
-      // plain text string code
-    }
+      try {
+        const parsed = JSON.parse(codeOrPayload);
+        if (parsed.ticket) searchTicketNum = parsed.ticket;
+        if (parsed.id) searchId = parsed.id;
+      } catch {
+        // plain text string code
+      }
 
-    const currentList = storageService.getAllReservations();
-    const target = currentList.find(
-      (r) =>
-        r.ticketNumber.toLowerCase() === searchTicketNum.toLowerCase() ||
-        r.id.toLowerCase() === searchId.toLowerCase()
-    );
+      const currentList = storageService.getAllReservations();
+      const target = currentList.find(
+        (r) =>
+          r.ticketNumber.toLowerCase() === searchTicketNum.toLowerCase() ||
+          r.id.toLowerCase() === searchId.toLowerCase()
+      );
 
-    if (!target) {
-      setScanResult({
-        status: 'not_found',
-        message: `該当するチケットが見つかりませんでした（入力値: ${codeOrPayload}）`,
+      if (!target) {
+        setScanResult({
+          status: 'not_found',
+          message: `該当するチケットが見つかりませんでした（入力値: ${codeOrPayload}）`,
+        });
+        return;
+      }
+
+      if (target.status === 'used') {
+        setScanResult({
+          status: 'already_used',
+          reservation: target,
+          message: `このチケットはすでに受付・利用済みです。（利用日時: ${target.usedAt || '本日'}）`,
+        });
+        return;
+      }
+
+      // Success: mark as used
+      const updated = storageService.updateReservationStatus(target.id, 'used');
+      if (updated) {
+        playSuccessChime();
+        setScanResult({
+          status: 'success',
+          reservation: updated,
+          message: `受付照合完了！【${updated.spotName}】 ${updated.customerName}様（${updated.adultCount + updated.childCount}名様）をご案内ください。`,
+        });
+        onScanSuccess(updated);
+      }
+    },
+    [onScanSuccess]
+  );
+
+  // Real-time QR code detection loop on live camera frames
+  useEffect(() => {
+    if (!isOpen || !cameraActive) return;
+
+    const scanFrame = () => {
+      const video = videoRef.current;
+      const canvas = canvasRef.current;
+      if (!video || !canvas) return;
+      if (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) return;
+
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return;
+
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const code = jsQR(imageData.data, imageData.width, imageData.height, {
+        inversionAttempts: 'attemptBoth',
       });
-      return;
-    }
 
-    if (target.status === 'used') {
-      setScanResult({
-        status: 'already_used',
-        reservation: target,
-        message: `このチケットはすでに受付・利用済みです。（利用日時: ${target.usedAt || '本日'}）`,
-      });
-      return;
-    }
+      if (code && code.data) {
+        const now = Date.now();
+        const prev = lastDecodedRef.current;
+        if (!prev || prev.value !== code.data || now - prev.at > 2500) {
+          lastDecodedRef.current = { value: code.data, at: now };
+          processTicketVerification(code.data);
+        }
+      }
+    };
 
-    // Success: mark as used
-    const updated = storageService.updateReservationStatus(target.id, 'used');
-    if (updated) {
-      playSuccessChime();
-      setScanResult({
-        status: 'success',
-        reservation: updated,
-        message: `受付照合完了！【${updated.spotName}】 ${updated.customerName}様（${updated.adultCount + updated.childCount}名様）をご案内ください。`,
-      });
-      onScanSuccess(updated);
-    }
+    const intervalId = window.setInterval(scanFrame, 220);
+    return () => window.clearInterval(intervalId);
+  }, [isOpen, cameraActive, processTicketVerification]);
+
+  // Decode QR code from a captured camera photo or uploaded image
+  const handleImageFileScan = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const maxDim = 1024;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = jsQR(imageData.data, imageData.width, imageData.height, {
+          inversionAttempts: 'attemptBoth',
+        });
+        if (code && code.data) {
+          processTicketVerification(code.data);
+        } else {
+          setScanResult({
+            status: 'not_found',
+            message: '画像からQRコードを読み取れませんでした。QRコードがはっきり写るように撮影してお試しください。',
+          });
+        }
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleManualSubmit = (e: React.FormEvent) => {
@@ -204,24 +330,38 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
           </div>
           <button
             id="btn-close-scanner-modal"
+            type="button"
             onClick={onClose}
-            className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 transition-colors shrink-0"
+            className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 transition-colors shrink-0 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Camera Viewfinder Box & Instant Simulation Trigger */}
+        {/* Hidden canvas & file input for real-time + photo QR decoding */}
+        <canvas ref={canvasRef} className="hidden" />
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          onChange={handleImageFileScan}
+          className="hidden"
+        />
+
+        {/* Camera Viewfinder Box */}
         <div className="relative rounded-2xl overflow-hidden bg-slate-950 aspect-video flex items-center justify-center border-2 border-slate-800">
+          {/* Keep video element mounted at all times so stream attaches cleanly */}
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted
+            className={cameraActive ? 'w-full h-full object-cover' : 'hidden'}
+          />
+
           {cameraActive ? (
             <>
-              <video
-                ref={videoRef}
-                autoPlay
-                playsInline
-                muted
-                className="w-full h-full object-cover"
-              />
               {/* Scan target reticle overlay */}
               <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
                 <div className="w-40 h-40 sm:w-48 sm:h-48 border-2 border-sky-400/80 rounded-2xl relative">
@@ -232,40 +372,74 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                   <div className="w-full h-0.5 bg-cyan-400/80 absolute top-1/2 -translate-y-1/2 animate-pulse shadow-[0_0_8px_#38bdf8]" />
                 </div>
               </div>
-              <div className="absolute bottom-2 inset-x-0 text-center text-[11px] text-white/90 bg-black/50 py-1 px-2">
-                お客様のQRコードを枠に合わせてください
+              <div className="absolute bottom-2 inset-x-0 text-center text-[11px] text-white/95 bg-black/55 py-1 px-2">
+                カメラ起動中：お客様のQRコードを枠に合わせてください
               </div>
             </>
           ) : (
-            <div className="text-center p-4 text-slate-400 space-y-2">
-              <Camera className="w-8 h-8 mx-auto text-slate-500" />
-              <p className="text-xs text-slate-300 font-medium">カメラ未接続・またはプレビュー停止中</p>
-              {cameraError && <p className="text-[11px] text-amber-300 max-w-xs">{cameraError}</p>}
-              <button
-                type="button"
-                onClick={startCamera}
-                className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition-colors cursor-pointer"
-              >
-                カメラを再起動する
-              </button>
+            <div className="text-center p-4 text-slate-400 space-y-2.5">
+              <Camera className={`w-8 h-8 mx-auto text-slate-400 ${isStartingCamera ? 'animate-pulse text-sky-400' : ''}`} />
+              <p className="text-xs text-slate-200 font-medium">
+                {isStartingCamera ? 'カメラを起動しています...' : 'ライブカメラ待機中・または未接続'}
+              </p>
+              {cameraError && (
+                <p className="text-[11px] text-amber-300 max-w-xs mx-auto leading-relaxed">
+                  {cameraError}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                <button
+                  id="btn-restart-camera"
+                  type="button"
+                  onClick={startCamera}
+                  disabled={isStartingCamera}
+                  className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  <span>カメラを起動する</span>
+                </button>
+                <button
+                  id="btn-capture-qr-photo"
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1"
+                >
+                  <ImagePlus className="w-3.5 h-3.5" />
+                  <span>カメラ撮影・画像読取</span>
+                </button>
+              </div>
             </div>
           )}
         </div>
 
+        {/* Camera Photo Capture Shortcut when live camera is running too */}
+        {cameraActive && (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="text-[11px] font-bold text-sky-700 hover:text-sky-900 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <ImagePlus className="w-3.5 h-3.5" />
+              <span>写真・画像からQRを読み取る</span>
+            </button>
+          </div>
+        )}
+
         {/* Instant Camera / QR Simulation Button (Foolproof when camera hardware API is restricted) */}
-        <div className="p-3 bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200 rounded-2xl flex items-center justify-between gap-3">
+        <div className="p-3 bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="min-w-0">
             <span className="text-xs font-extrabold text-emerald-900 block">
               ⚡ クイック・QR自動スキャン（シミュレーション）
             </span>
-            <span className="text-[11px] text-emerald-700 block truncate">
+            <span className="text-[11px] text-emerald-700 block">
               カメラが起動しない環境でもワンタップで次待ちチケットを即時照合できます
             </span>
           </div>
           <button
             type="button"
             onClick={handleSimulateScanNext}
-            className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-md transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+            className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-md transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
             <span>自動スキャン実行</span>

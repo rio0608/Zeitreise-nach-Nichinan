@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Reservation, SlotCategory, NichinanSpot } from '../types';
 import { storageService } from '../services/storageService';
 import {
@@ -197,7 +197,13 @@ export const BookingView: React.FC<BookingViewProps> = ({
   const [selectedOptionIndex, setSelectedOptionIndex] = useState<number>(0);
 
   const [customerName, setCustomerName] = useState<string>('日南 太郎');
-  const [phone, setPhone] = useState<string>('090-1234-5678');
+  const [phonePart1, setPhonePart1] = useState<string>('090');
+  const [phonePart2, setPhonePart2] = useState<string>('1234');
+  const [phonePart3, setPhonePart3] = useState<string>('5678');
+  const phoneInput1Ref = useRef<HTMLInputElement>(null);
+  const phoneInput2Ref = useRef<HTMLInputElement>(null);
+  const phoneInput3Ref = useRef<HTMLInputElement>(null);
+  const [formError, setFormError] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState<'paypay' | 'credit_card' | 'local_pay'>('paypay');
 
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
@@ -264,11 +270,15 @@ export const BookingView: React.FC<BookingViewProps> = ({
   };
 
   const handleConfirmReservation = () => {
-    if (!customerName.trim() || !phone.trim()) {
-      alert('お名前とお電話番号をご入力ください。');
+    const p1 = phonePart1.trim();
+    const p2 = phonePart2.trim();
+    const p3 = phonePart3.trim();
+    if (!customerName.trim() || !p1 || !p2 || !p3) {
+      setFormError('お名前とお電話番号（3つの枠すべて・各最大4桁）をご入力ください。');
       return;
     }
 
+    setFormError('');
     setIsProcessing(true);
 
     setTimeout(() => {
@@ -279,7 +289,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
         spotId: currentSpot.id,
         spotName: currentSpot.name,
         customerName: customerName.trim(),
-        phone: phone.trim(),
+        phone: `${p1}-${p2}-${p3}`,
         date: selectedDate,
         slotCategory: selectedCategory,
         timeRange: selectedTimeRange,
@@ -299,23 +309,29 @@ export const BookingView: React.FC<BookingViewProps> = ({
   };
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6 pb-16">
-      {/* Top Back Navigation & Title */}
-      <div className="flex items-center justify-between">
+    <div className="space-y-6 pb-16">
+      {/* Top-Left Back Navigation & Badge (Flush Top-Left, High Contrast) */}
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         <button
+          id="btn-booking-back-to-list"
+          type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 bg-white/80 hover:bg-white px-3 py-1.5 rounded-full border border-slate-200 transition-colors shadow-xs"
+          className="inline-flex items-center gap-2 text-xs sm:text-sm font-extrabold text-slate-900 bg-white hover:bg-sky-50 px-4 py-2 rounded-full border-2 border-sky-500 shadow-md hover:shadow-lg transition-all cursor-pointer active:scale-95"
         >
-          <ChevronLeft className="w-4 h-4" />
+          <span className="w-5 h-5 rounded-full bg-sky-600 text-white flex items-center justify-center shrink-0">
+            <ChevronLeft className="w-3.5 h-3.5 stroke-[2.75]" />
+          </span>
           <span>観光スポット一覧へ戻る</span>
         </button>
 
         <div className="text-right">
-          <span className="text-[11px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded-full border border-sky-200">
+          <span className="text-[11px] font-bold text-sky-800 bg-white px-3 py-1 rounded-full border border-sky-300 shadow-xs">
             QRチケット即時発行
           </span>
         </div>
       </div>
+
+      <div className="max-w-2xl mx-auto space-y-6">
 
       <div className="text-center space-y-1">
         <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
@@ -673,6 +689,23 @@ export const BookingView: React.FC<BookingViewProps> = ({
       {/* STEP 2: 人数・オプション選択 */}
       {step === 2 && (
         <div className="space-y-5 bg-white p-6 rounded-3xl border border-slate-100 shadow-md">
+          {/* Top-Left Back Button inside Step 2 */}
+          <div className="flex items-center justify-between gap-2">
+            <button
+              id="btn-booking-step2-back"
+              type="button"
+              onClick={() => {
+                setFormError('');
+                setStep(1);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-extrabold text-slate-800 transition-colors cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4 text-sky-600 stroke-[2.5]" />
+              <span>戻る</span>
+            </button>
+            <span className="text-[11px] font-bold text-slate-400">ステップ 2 / 3</span>
+          </div>
+
           <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
             <span className="text-2xl">{currentSpot.imageEmoji}</span>
             <div>
@@ -912,26 +945,24 @@ export const BookingView: React.FC<BookingViewProps> = ({
             </div>
           </div>
 
-          <div className="pt-4 flex items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={() => setStep(1)}
-              className="flex items-center gap-1 px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span>戻る</span>
-            </button>
+          {formError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
+              {formError}
+            </div>
+          )}
 
+          <div className="pt-2 flex justify-end">
             <button
               type="button"
               onClick={() => {
                 if (!customerName.trim()) {
-                  alert('ご予約者様のお名前をご入力ください。');
+                  setFormError('ご予約者様のお名前をご入力ください。');
                   return;
                 }
+                setFormError('');
                 setStep(3);
               }}
-              className="flex items-center gap-1.5 px-6 py-3 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm shadow-md transition-all cursor-pointer"
+              className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-6 py-3 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm shadow-md transition-all cursor-pointer"
             >
               <span>次へ：確認とお支払い</span>
               <ChevronRight className="w-4 h-4" />
@@ -943,6 +974,24 @@ export const BookingView: React.FC<BookingViewProps> = ({
       {/* STEP 3: お客様情報・決済・確定 */}
       {step === 3 && (
         <div className="space-y-5 bg-white p-6 rounded-3xl border border-slate-100 shadow-md">
+          {/* Top-Left Back Button inside Step 3 */}
+          <div className="flex items-center justify-between gap-2">
+            <button
+              id="btn-booking-step3-back"
+              type="button"
+              disabled={isProcessing}
+              onClick={() => {
+                setFormError('');
+                setStep(2);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-extrabold text-slate-800 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <ChevronLeft className="w-4 h-4 text-sky-600 stroke-[2.5]" />
+              <span>戻る</span>
+            </button>
+            <span className="text-[11px] font-bold text-slate-400">ステップ 3 / 3</span>
+          </div>
+
           {/* Summary Box */}
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2 text-xs">
             <div className="flex items-center justify-between border-b border-slate-200 pb-2">
@@ -1019,15 +1068,97 @@ export const BookingView: React.FC<BookingViewProps> = ({
 
             <div>
               <label className="text-[11px] text-slate-500 font-semibold block mb-1">
-                ご連絡先電話番号 <span className="text-rose-500">*</span>
+                ご連絡先電話番号（各枠 最大4桁） <span className="text-rose-500">*</span>
               </label>
-              <input
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="例：090-1234-5678"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium focus:ring-2 focus:ring-sky-500 focus:outline-none"
-              />
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <input
+                  ref={phoneInput1Ref}
+                  id="input-booking-phone-1"
+                  type="tel"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={4}
+                  value={phonePart1}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 4);
+                    setPhonePart1(digits);
+                    setFormError('');
+                    if (digits.length === 4) {
+                      phoneInput2Ref.current?.focus();
+                    }
+                  }}
+                  onPaste={(e) => {
+                    const pasted = e.clipboardData.getData('text').trim();
+                    const hyphenParts = pasted.split(/[-ー−\s]+/).map((s) => s.replace(/\D/g, ''));
+                    if (hyphenParts.length >= 3) {
+                      e.preventDefault();
+                      setPhonePart1(hyphenParts[0].slice(0, 4));
+                      setPhonePart2(hyphenParts[1].slice(0, 4));
+                      setPhonePart3(hyphenParts[2].slice(0, 4));
+                      setFormError('');
+                    }
+                  }}
+                  placeholder="090"
+                  aria-label="電話番号（市外局番・携帯先頭 最大4桁）"
+                  className="flex-1 min-w-0 max-w-[104px] px-2.5 py-2.5 rounded-xl border border-slate-300 text-center text-sm sm:text-base font-bold tracking-wider text-slate-900 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 focus:outline-none bg-slate-50/40"
+                />
+                <span className="text-slate-500 font-black text-base shrink-0 select-none" aria-hidden="true">
+                  -
+                </span>
+                <input
+                  ref={phoneInput2Ref}
+                  id="input-booking-phone-2"
+                  type="tel"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={4}
+                  value={phonePart2}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 4);
+                    setPhonePart2(digits);
+                    setFormError('');
+                    if (digits.length === 4) {
+                      phoneInput3Ref.current?.focus();
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Backspace' && phonePart2 === '') {
+                      phoneInput1Ref.current?.focus();
+                    }
+                  }}
+                  placeholder="1234"
+                  aria-label="電話番号（市内局番 最大4桁）"
+                  className="flex-1 min-w-0 max-w-[104px] px-2.5 py-2.5 rounded-xl border border-slate-300 text-center text-sm sm:text-base font-bold tracking-wider text-slate-900 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 focus:outline-none bg-slate-50/40"
+                />
+                <span className="text-slate-500 font-black text-base shrink-0 select-none" aria-hidden="true">
+                  -
+                </span>
+                <input
+                  ref={phoneInput3Ref}
+                  id="input-booking-phone-3"
+                  type="tel"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={4}
+                  value={phonePart3}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 4);
+                    setPhonePart3(digits);
+                    setFormError('');
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Backspace' && phonePart3 === '') {
+                      phoneInput2Ref.current?.focus();
+                    }
+                  }}
+                  placeholder="5678"
+                  aria-label="電話番号（加入者番号 最大4桁）"
+                  className="flex-1 min-w-0 max-w-[104px] px-2.5 py-2.5 rounded-xl border border-slate-300 text-center text-sm sm:text-base font-bold tracking-wider text-slate-900 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 focus:outline-none bg-slate-50/40"
+                />
+              </div>
+              <p className="text-[11px] text-slate-400 mt-1">
+                ※ それぞれの枠に半角数字（最大4桁まで）をご入力ください
+              </p>
             </div>
           </div>
 
@@ -1082,23 +1213,19 @@ export const BookingView: React.FC<BookingViewProps> = ({
             </div>
           </div>
 
-          {/* Action Buttons */}
-          <div className="pt-4 flex items-center justify-between gap-3">
-            <button
-              type="button"
-              disabled={isProcessing}
-              onClick={() => setStep(2)}
-              className="flex items-center gap-1 px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span>戻る</span>
-            </button>
+          {formError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
+              {formError}
+            </div>
+          )}
 
+          {/* Action Button */}
+          <div className="pt-2">
             <button
               type="button"
               disabled={isProcessing}
               onClick={handleConfirmReservation}
-              className="flex-1 py-3.5 px-6 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-800 text-white font-extrabold text-sm shadow-md flex items-center justify-center gap-2 transition-all"
+              className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-800 text-white font-extrabold text-sm shadow-md flex items-center justify-center gap-2 transition-all cursor-pointer"
             >
               {isProcessing ? (
                 <>
@@ -1115,6 +1242,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };
