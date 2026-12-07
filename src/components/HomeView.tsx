@@ -177,7 +177,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
           type: 'success',
           kind: 'gpsLocated',
         });
-        setSortBy('nearest');
       },
       (err) => {
         setIsLocating(false);

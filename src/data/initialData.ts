@@ -13,9 +13,10 @@ import carpRoadImg from '../assets/images/aburatsu_carp_road_real.jpg';
 import carpStationImg from '../assets/images/aburatsu_carp_station_real.jpg';
 import hotelKitagoImg from '../assets/images/hotel_kitago_resort_real.jpg';
 import michiNangoRealImg from '../assets/images/michi_nango_real.jpg';
-import minamiStrawberryImg from '../assets/images/minami_strawberry_farm_real.jpg';
-import odotsuBeachImg from '../assets/images/odotsu_beach_real.jpg';
-import marineViewerNangoImg from '../assets/images/marine_viewer_nango_real.jpg';
+import minamiStrawberryImg from '../assets/images/minami_strawberry_farm_clean_1796609028950.jpg';
+import odotsuBeachImg from '../assets/images/odotsu_beach_real_authentic_1796609605092.jpg';
+import hinataNoYadoImg from '../assets/images/hinata_no_yado_nichinan_1796609605222.jpg';
+import marineViewerNangoImg from '../assets/images/marine_viewer_nango_hd_1796609029083.jpg';
 
 export const initialOperationInfo: OperationInfo = {
   generalNotice: '本日も日南海岸は快晴。日中は青い海、夕暮れはマジックアワー、夜は満天の星と城下町ライトアップがお楽しみいただけます。',
@@ -64,7 +65,7 @@ export const nichinanDaytimeSlides: ScenicSlide[] = [
   {
     id: 'slide-coast',
     spotId: 'spot-ocean-kayak',
-    title: '日南海岸フェニックスロード',
+    title: '日南海岸 絶景シーカヤック＆クリアSUP体験',
     subTitle: '南国の太陽とパームツリー、サファイアブルーの絶景海道',
     area: '日南海岸・富土エリア',
     imageUrl: coastPhoenixImg,
@@ -621,6 +622,27 @@ export const nichinanSpotsData: NichinanSpot[] = [
     tags: ['マリンビューワーなんごう', '水中観光船', 'サンゴ礁・熱帯魚', 'トンビの餌付け'],
     imageUrl: marineViewerNangoImg,
     imageEmoji: '🚢',
+    currentCongestion: 'smooth',
+  },
+  {
+    id: 'spot-hinata-no-yado',
+    name: '天然温泉ひなたの宿 日南宮崎',
+    kana: 'てんねんおんせんひなたのやどにちなんみやざき',
+    category: 'onsen',
+    categoryLabel: '天然温泉・宿泊',
+    area: '北郷・日南エリア',
+    timeSuitability: ['day', 'sunset', 'night'],
+    requiresReservation: false,
+    daytimeHighlight: '豊かな緑と美しい山並みに囲まれた北郷の源泉かけ流し天然温泉！心身ともに癒やされる極上のリラックス空間。',
+    nighttimeHighlight: '夜は満天の星空を眺めながら露天風呂でゆったり寛げる極上のナイト温泉タイム。',
+    description: '日南市北郷町の豊かな大自然に佇む人気の天然温泉宿。肌触りの良い美肌の湯と四季折々の美しい自然景観が魅力で、日帰り入浴から宿泊までゆったりとお過ごしいただけます。',
+    hours: '日帰り入浴 10:00 - 22:00（受付 21:30まで）',
+    address: '宮崎県日南市北郷町',
+    phone: '0987-55-3333',
+    googleMapQuery: '天然温泉ひなたの宿 日南宮崎',
+    tags: ['天然温泉', 'ひなたの宿', '美肌の湯', '露天風呂・宿泊'],
+    imageUrl: hinataNoYadoImg,
+    imageEmoji: '♨️',
     currentCongestion: 'smooth',
   },
 ];
