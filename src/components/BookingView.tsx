@@ -21,6 +21,7 @@ import {
 import { Language, getLocalizedSpot } from '../i18n/translations';
 import { getAppViewT, fmt } from '../i18n/appViewTranslations';
 import { AppViewTranslation } from '../i18n/appViewTypes';
+import { evaluateSpotDateAvailability } from '../services/operatingStatusService';
 
 // Time slot presets according to category
 const getTimeSlotOptions = (
@@ -292,11 +293,10 @@ export const BookingView: React.FC<BookingViewProps> = ({
   const [optionCounts, setOptionCounts] = useState<Record<number, number>>({});
   const [optionInputStrs, setOptionInputStrs] = useState<Record<number, string>>({});
 
-  const [hasEditedCustomerName, setHasEditedCustomerName] = useState<boolean>(false);
-  const [customerName, setCustomerName] = useState<string>(() => b.defaultCustomerName);
-  const [phonePart1, setPhonePart1] = useState<string>('090');
-  const [phonePart2, setPhonePart2] = useState<string>('1234');
-  const [phonePart3, setPhonePart3] = useState<string>('5678');
+  const [customerName, setCustomerName] = useState<string>('');
+  const [phonePart1, setPhonePart1] = useState<string>('');
+  const [phonePart2, setPhonePart2] = useState<string>('');
+  const [phonePart3, setPhonePart3] = useState<string>('');
   const phoneInput1Ref = useRef<HTMLInputElement>(null);
   const phoneInput2Ref = useRef<HTMLInputElement>(null);
   const phoneInput3Ref = useRef<HTMLInputElement>(null);
@@ -307,13 +307,10 @@ export const BookingView: React.FC<BookingViewProps> = ({
 
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
 
-  // Keep default name and error state synced on language switch
+  // Reset form validation error on language switch
   useEffect(() => {
-    if (!hasEditedCustomerName) {
-      setCustomerName(b.defaultCustomerName);
-    }
     setFormError('');
-  }, [currentLanguage, b.defaultCustomerName, hasEditedCustomerName]);
+  }, [currentLanguage]);
 
   // When changing spot, reset selected options and pick an open future category/slot by default
   const handleSpotChange = (spotId: string) => {
@@ -566,6 +563,11 @@ export const BookingView: React.FC<BookingViewProps> = ({
   const baseAmount = adultCount * pricePerAdult + childCount * pricePerChild;
   const totalAmount = Math.max(0, baseAmount + totalOptionPrice);
 
+  const dateAvailability = evaluateSpotDateAvailability(
+    rawSpot?.id || '',
+    selectedDate,
+    currentLanguage
+  );
   const currentCategoryAvailable = isCategoryAvailable(rawSpot, selectedCategory);
   const currentSlotStatus = getSlotAvailability(
     rawSpot,
@@ -574,7 +576,8 @@ export const BookingView: React.FC<BookingViewProps> = ({
     selectedDate,
     av
   );
-  const isCurrentSelectionAvailable = currentCategoryAvailable && currentSlotStatus.available;
+  const isCurrentSelectionAvailable =
+    dateAvailability.isAvailable && currentCategoryAvailable && currentSlotStatus.available;
   const hasAnySlotToday = (['day', 'sunset', 'night'] as SlotCategory[]).some((cat) =>
     hasCategoryOpenSlotOnDate(rawSpot, cat, selectedDate, av)
   );
@@ -812,6 +815,41 @@ export const BookingView: React.FC<BookingViewProps> = ({
                 onChange={(e) => handleDateChange(e.target.value)}
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
               />
+              {!dateAvailability.isAvailable && (
+                <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-300 flex items-start gap-2.5 text-xs">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <div className="flex-1 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded bg-rose-600 text-white font-extrabold text-[11px]">
+                        {dateAvailability.badgeLabel}
+                      </span>
+                      {dateAvailability.seasonLabel && (
+                        <span className="font-bold text-rose-900">
+                          {dateAvailability.seasonLabel}
+                        </span>
+                      )}
+                    </div>
+                    {dateAvailability.reason && (
+                      <p className="text-rose-900 leading-relaxed font-medium">
+                        {dateAvailability.reason}
+                      </p>
+                    )}
+                    {dateAvailability.nextOpenDateStr && (
+                      <button
+                        type="button"
+                        onClick={() => handleDateChange(dateAvailability.nextOpenDateStr!)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-rose-100 text-rose-800 border border-rose-300 font-bold text-[11px] transition-colors cursor-pointer"
+                      >
+                        <span>
+                          {fmt(av.operatingStatus.switchToOpenDate, {
+                            date: dateAvailability.nextOpenDateStr,
+                          })}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Slot Category Selection (Day / Sunset / Night) */}
@@ -930,7 +968,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
               </div>
 
               {/* Out of Hours or Past Cutoff Notice Banner */}
-              {!isCurrentSelectionAvailable && (
+              {dateAvailability.isAvailable && !isCurrentSelectionAvailable && (
                 <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-300 flex items-start gap-2.5 text-xs">
                   <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                   <div className="flex-1 space-y-1.5">
@@ -1054,8 +1092,12 @@ export const BookingView: React.FC<BookingViewProps> = ({
 
             <div className="pt-4 flex flex-col items-end gap-1.5">
               {!isCurrentSelectionAvailable && (
-                <p className="text-[11px] font-bold text-rose-600">
-                  {currentSlotStatus.isPast ? b.step1ErrorPast : b.step1ErrorOutOfHours}
+                <p className="text-[11px] font-bold text-rose-600 text-right">
+                  {!dateAvailability.isAvailable
+                    ? dateAvailability.reason || dateAvailability.badgeLabel
+                    : currentSlotStatus.isPast
+                    ? b.step1ErrorPast
+                    : b.step1ErrorOutOfHours}
                 </p>
               )}
               <button
@@ -1071,6 +1113,8 @@ export const BookingView: React.FC<BookingViewProps> = ({
                 <span>
                   {isCurrentSelectionAvailable
                     ? b.step1Next
+                    : !dateAvailability.isAvailable
+                    ? dateAvailability.badgeLabel || b.step1DisabledHours
                     : currentSlotStatus.isPast
                     ? b.step1DisabledPast
                     : b.step1DisabledHours}
@@ -1645,11 +1689,11 @@ export const BookingView: React.FC<BookingViewProps> = ({
                   type="text"
                   value={customerName}
                   onChange={(e) => {
-                    setHasEditedCustomerName(true);
                     setCustomerName(e.target.value);
+                    setFormError('');
                   }}
                   placeholder={b.repNamePlaceholder}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-black placeholder:text-slate-400 focus:ring-2 focus:ring-sky-500 focus:outline-none bg-white"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:ring-2 focus:ring-sky-500 focus:border-sky-500 focus:outline-none bg-white"
                 />
               </div>
 
@@ -1687,7 +1731,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
                     }}
                     placeholder="090"
                     aria-label={b.phoneAria1}
-                    className="flex-1 min-w-0 max-w-[104px] px-2.5 py-2.5 rounded-xl border border-slate-300 text-center text-sm sm:text-base font-bold tracking-wider text-slate-900 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 focus:outline-none bg-slate-50/40"
+                    className="flex-1 min-w-0 max-w-[104px] px-2.5 py-2.5 rounded-xl border border-slate-300 text-center text-sm sm:text-base font-bold tracking-wider text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:ring-2 focus:ring-sky-500 focus:border-sky-500 focus:outline-none bg-white"
                   />
                   <span className="text-slate-500 font-black text-base shrink-0 select-none" aria-hidden="true">
                     -
@@ -1715,7 +1759,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
                     }}
                     placeholder="1234"
                     aria-label={b.phoneAria2}
-                    className="flex-1 min-w-0 max-w-[104px] px-2.5 py-2.5 rounded-xl border border-slate-300 text-center text-sm sm:text-base font-bold tracking-wider text-slate-900 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 focus:outline-none bg-slate-50/40"
+                    className="flex-1 min-w-0 max-w-[104px] px-2.5 py-2.5 rounded-xl border border-slate-300 text-center text-sm sm:text-base font-bold tracking-wider text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:ring-2 focus:ring-sky-500 focus:border-sky-500 focus:outline-none bg-white"
                   />
                   <span className="text-slate-500 font-black text-base shrink-0 select-none" aria-hidden="true">
                     -
@@ -1740,7 +1784,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
                     }}
                     placeholder="5678"
                     aria-label={b.phoneAria3}
-                    className="flex-1 min-w-0 max-w-[104px] px-2.5 py-2.5 rounded-xl border border-slate-300 text-center text-sm sm:text-base font-bold tracking-wider text-slate-900 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 focus:outline-none bg-slate-50/40"
+                    className="flex-1 min-w-0 max-w-[104px] px-2.5 py-2.5 rounded-xl border border-slate-300 text-center text-sm sm:text-base font-bold tracking-wider text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:ring-2 focus:ring-sky-500 focus:border-sky-500 focus:outline-none bg-white"
                   />
                 </div>
                 <p className="text-xs text-slate-500 mt-1">{b.phoneHint}</p>

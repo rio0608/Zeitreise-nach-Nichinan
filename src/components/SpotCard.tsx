@@ -28,6 +28,7 @@ import {
   AlertTriangle,
   CloudOff,
   Ban,
+  CalendarOff,
 } from 'lucide-react';
 
 interface SpotCardProps {
@@ -112,6 +113,7 @@ export const SpotCard: React.FC<SpotCardProps> = ({
       ? 'bg-amber-50 border-amber-300 text-amber-950'
       : resolvedOperatingStatus?.code === 'closed_weather' ||
         resolvedOperatingStatus?.code === 'closed_holiday' ||
+        resolvedOperatingStatus?.code === 'closed_season' ||
         resolvedOperatingStatus?.code === 'closed_manual'
       ? 'bg-rose-50 border-rose-300 text-rose-950'
       : 'bg-slate-100 border-slate-300 text-slate-800';
@@ -123,6 +125,7 @@ export const SpotCard: React.FC<SpotCardProps> = ({
       ? 'bg-amber-500 text-slate-950'
       : resolvedOperatingStatus?.code === 'closed_weather' ||
         resolvedOperatingStatus?.code === 'closed_holiday' ||
+        resolvedOperatingStatus?.code === 'closed_season' ||
         resolvedOperatingStatus?.code === 'closed_manual'
       ? 'bg-rose-600 text-white'
       : 'bg-slate-600 text-white';
@@ -135,6 +138,8 @@ export const SpotCard: React.FC<SpotCardProps> = ({
         return <AlertTriangle className="w-3.5 h-3.5 shrink-0" />;
       case 'closed_weather':
         return <CloudOff className="w-3.5 h-3.5 shrink-0" />;
+      case 'closed_season':
+        return <CalendarOff className="w-3.5 h-3.5 shrink-0" />;
       case 'closed_holiday':
       case 'closed_manual':
         return <Ban className="w-3.5 h-3.5 shrink-0" />;

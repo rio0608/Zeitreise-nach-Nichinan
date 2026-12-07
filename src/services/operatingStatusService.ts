@@ -4,6 +4,7 @@ import {
 } from '../types';
 import { Language } from '../i18n/translations';
 import { getAppViewT, fmt } from '../i18n/appViewTranslations';
+import { AppViewTranslation } from '../i18n/appViewTypes';
 import {
   fetchSpotWeather,
   getCachedSpotWeather,
@@ -22,14 +23,18 @@ type WeatherSensitivity =
   | 'town_indoor'
   | 'town_outdoor';
 
+type SeasonKey = keyof AppViewTranslation['operatingStatus']['seasons'];
+
 interface TimeWindow {
   startMin: number; // minutes from 00:00
-  endMin: number;   // minutes from 00:00
+  endMin: number; // minutes from 00:00
 }
 
 interface SpotOperatingSchedule {
   sensitivity: WeatherSensitivity;
   closedWeekdays?: number[]; // 0=Sun .. 6=Sat (JST)
+  seasonKey?: SeasonKey;
+  isInSeason?: (params: { month: number; day: number }) => boolean;
   is24h?: boolean;
   windows?: TimeWindow[];
   getSeasonalWindows?: (month: number) => TimeWindow[];
@@ -41,6 +46,7 @@ const m = (h: number, min: number) => h * 60 + min;
 const SPOT_SCHEDULES: Record<string, SpotOperatingSchedule> = {
   'spot-sunmesse': {
     sensitivity: 'coastal',
+    closedWeekdays: [3], // Closed on Wednesdays
     windows: [{ startMin: m(9, 30), endMin: m(17, 0) }],
     getHoursDisplay: () => '09:30 - 17:00',
   },
@@ -60,6 +66,8 @@ const SPOT_SCHEDULES: Record<string, SpotOperatingSchedule> = {
   },
   'spot-ocean-kayak': {
     sensitivity: 'marine',
+    seasonKey: 'summerMarine',
+    isInSeason: ({ month }) => month >= 7 && month <= 9, // Jul 1 - Sep 30
     windows: [{ startMin: m(9, 0), endMin: m(18, 0) }],
     getHoursDisplay: () => '09:00 - 18:00',
   },
@@ -78,6 +86,7 @@ const SPOT_SCHEDULES: Record<string, SpotOperatingSchedule> = {
   },
   'spot-katsuo-aburi': {
     sensitivity: 'indoor',
+    closedWeekdays: [1], // Closed on Mondays
     windows: [
       { startMin: m(11, 0), endMin: m(14, 30) },
       { startMin: m(17, 0), endMin: m(21, 0) },
@@ -91,8 +100,12 @@ const SPOT_SCHEDULES: Record<string, SpotOperatingSchedule> = {
   },
   'spot-michi-nango': {
     sensitivity: 'coastal',
-    windows: [{ startMin: m(8, 30), endMin: m(17, 0) }],
-    getHoursDisplay: () => '08:30 - 17:00',
+    getSeasonalWindows: (month) =>
+      month >= 4 && month <= 9
+        ? [{ startMin: m(8, 30), endMin: m(18, 0) }]
+        : [{ startMin: m(8, 30), endMin: m(17, 0) }],
+    getHoursDisplay: (month) =>
+      month >= 4 && month <= 9 ? '08:30 - 18:00' : '08:30 - 17:00',
   },
   'spot-inohae-valley': {
     sensitivity: 'valley',
@@ -121,13 +134,18 @@ const SPOT_SCHEDULES: Record<string, SpotOperatingSchedule> = {
   },
   'spot-minami-strawberry': {
     sensitivity: 'indoor',
+    seasonKey: 'strawberry',
+    isInSeason: ({ month, day }) => (month === 1 ? day >= 2 : month >= 2 && month <= 5), // Jan 2 - May 31
+    closedWeekdays: [1], // Closed on Mondays
     windows: [{ startMin: m(9, 30), endMin: m(16, 0) }],
     getHoursDisplay: () => '09:30 - 16:00',
   },
   'spot-odotsu-beach': {
     sensitivity: 'beach',
-    is24h: true,
-    getHoursDisplay: (_, openAllDayText) => openAllDayText,
+    seasonKey: 'summerBeach',
+    isInSeason: ({ month }) => month === 7 || month === 8, // Jul 1 - Aug 31 (Swimming beach season)
+    windows: [{ startMin: m(9, 0), endMin: m(17, 0) }],
+    getHoursDisplay: () => '09:00 - 17:00',
   },
   'spot-marine-viewer-nango': {
     sensitivity: 'marine',
@@ -138,10 +156,13 @@ const SPOT_SCHEDULES: Record<string, SpotOperatingSchedule> = {
 };
 
 export interface NichinanJstClock {
+  year: number;
   month: number;
+  day: number;
   dayOfWeek: number; // 0=Sun .. 6=Sat
   minutesSinceMidnight: number;
   timeStr: string;
+  dateStr: string;
 }
 
 const WEEKDAY_MAP: Record<string, number> = {
@@ -154,11 +175,35 @@ const WEEKDAY_MAP: Record<string, number> = {
   Sat: 6,
 };
 
+function getWeekdayLabel(
+  dayOfWeek: number,
+  weekdays: AppViewTranslation['operatingStatus']['weekdays']
+): string {
+  switch (dayOfWeek) {
+    case 0:
+      return weekdays.sun;
+    case 1:
+      return weekdays.mon;
+    case 2:
+      return weekdays.tue;
+    case 3:
+      return weekdays.wed;
+    case 4:
+      return weekdays.thu;
+    case 5:
+      return weekdays.fri;
+    default:
+      return weekdays.sat;
+  }
+}
+
 export function getNichinanJstClock(now: Date = new Date()): NichinanJstClock {
   try {
     const parts = new Intl.DateTimeFormat('en-US', {
       timeZone: 'Asia/Tokyo',
+      year: 'numeric',
       month: 'numeric',
+      day: 'numeric',
       weekday: 'short',
       hour: '2-digit',
       minute: '2-digit',
@@ -166,26 +211,38 @@ export function getNichinanJstClock(now: Date = new Date()): NichinanJstClock {
     }).formatToParts(now);
 
     const getVal = (type: string) => parts.find((p) => p.type === type)?.value || '';
+    const year = Number(getVal('year')) || now.getFullYear();
     const month = Number(getVal('month')) || now.getMonth() + 1;
+    const day = Number(getVal('day')) || now.getDate();
     const weekdayStr = getVal('weekday');
     const dayOfWeek = WEEKDAY_MAP[weekdayStr] ?? now.getDay();
     let hour = Number(getVal('hour'));
     if (hour === 24) hour = 0;
     const minute = Number(getVal('minute')) || 0;
+    const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     return {
+      year,
       month,
+      day,
       dayOfWeek,
       minutesSinceMidnight: hour * 60 + minute,
       timeStr: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
+      dateStr,
     };
   } catch {
+    const year = now.getFullYear();
+    const month = now.getMonth() + 1;
+    const day = now.getDate();
     const hour = now.getHours();
     const minute = now.getMinutes();
     return {
-      month: now.getMonth() + 1,
+      year,
+      month,
+      day,
       dayOfWeek: now.getDay(),
       minutesSinceMidnight: hour * 60 + minute,
       timeStr: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
+      dateStr: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
     };
   }
 }
@@ -207,6 +264,7 @@ export function evaluateSpotOperatingStatus(
     getHoursDisplay: (_, openAllDayText) => openAllDayText,
   };
 
+  const seasonPeriodText = schedule.seasonKey ? os.seasons[schedule.seasonKey] : undefined;
   const todayHoursText = schedule.getHoursDisplay
     ? schedule.getHoursDisplay(clock.month, os.openAllDayText)
     : os.openAllDayText;
@@ -223,6 +281,7 @@ export function evaluateSpotOperatingStatus(
       badgeLabel: os.badges.closedWeather,
       reason: os.reasons.closedManualWeather,
       todayHoursText,
+      seasonPeriodText,
       manualOverride,
       checkedAt: clock.timeStr,
     };
@@ -236,6 +295,7 @@ export function evaluateSpotOperatingStatus(
       badgeLabel: os.badges.closedManual,
       reason: os.reasons.closedManualTemp,
       todayHoursText,
+      seasonPeriodText,
       manualOverride,
       checkedAt: clock.timeStr,
     };
@@ -249,20 +309,39 @@ export function evaluateSpotOperatingStatus(
       badgeLabel: os.badges.open,
       reason: os.reasons.openManual,
       todayHoursText,
+      seasonPeriodText,
       manualOverride,
       checkedAt: clock.timeStr,
     };
   }
 
-  // 2. Regular weekly holiday check (e.g., Wednesdays for Marine Viewer Nango)
+  // 2. Seasonal / limited-period operating check (e.g., Summer swimming beach, Strawberry picking, Marine season)
+  if (schedule.isInSeason && !schedule.isInSeason({ month: clock.month, day: clock.day })) {
+    const seasonLabel = seasonPeriodText || os.badges.closedSeason;
+    return {
+      spotId,
+      code: 'closed_season',
+      isOpen: false,
+      badgeLabel: os.badges.closedSeason,
+      reason: fmt(os.reasons.closedSeason, { season: seasonLabel }),
+      todayHoursText: seasonPeriodText ? `${seasonPeriodText} (${todayHoursText})` : todayHoursText,
+      seasonPeriodText,
+      manualOverride,
+      checkedAt: clock.timeStr,
+    };
+  }
+
+  // 3. Regular weekly holiday check (e.g., Mondays or Wednesdays)
   if (schedule.closedWeekdays?.includes(clock.dayOfWeek)) {
+    const weekdayName = getWeekdayLabel(clock.dayOfWeek, os.weekdays);
     return {
       spotId,
       code: 'closed_holiday',
       isOpen: false,
       badgeLabel: os.badges.closedHoliday,
-      reason: os.reasons.closedHolidayWed,
+      reason: fmt(os.reasons.closedHolidayWeekday, { weekday: weekdayName }),
       todayHoursText,
+      seasonPeriodText,
       manualOverride,
       checkedAt: clock.timeStr,
     };
@@ -278,7 +357,7 @@ export function evaluateSpotOperatingStatus(
         (w) => clock.minutesSinceMidnight >= w.startMin && clock.minutesSinceMidnight <= w.endMin
       );
 
-  // 3. Severe weather suspension check from real-time weather data
+  // 4. Severe weather suspension check from real-time weather data
   if (weather) {
     const wCat = weather.weatherCategory;
     const wind = weather.windSpeedKmH;
@@ -301,6 +380,7 @@ export function evaluateSpotOperatingStatus(
           badgeLabel: os.badges.closedWeather,
           reason: fmt(os.reasons.closedWeatherMarine, vars),
           todayHoursText,
+          seasonPeriodText,
           manualOverride,
           checkedAt: clock.timeStr,
         };
@@ -314,6 +394,7 @@ export function evaluateSpotOperatingStatus(
           badgeLabel: os.badges.closedWeather,
           reason: fmt(os.reasons.closedWeatherValley, vars),
           todayHoursText,
+          seasonPeriodText,
           manualOverride,
           checkedAt: clock.timeStr,
         };
@@ -330,6 +411,7 @@ export function evaluateSpotOperatingStatus(
           badgeLabel: os.badges.closedWeather,
           reason: fmt(os.reasons.closedWeatherStars, vars),
           todayHoursText,
+          seasonPeriodText,
           manualOverride,
           checkedAt: clock.timeStr,
         };
@@ -342,6 +424,7 @@ export function evaluateSpotOperatingStatus(
           badgeLabel: os.badges.closedWeather,
           reason: fmt(os.reasons.closedWeatherStorm, vars),
           todayHoursText,
+          seasonPeriodText,
           manualOverride,
           checkedAt: clock.timeStr,
         };
@@ -355,6 +438,7 @@ export function evaluateSpotOperatingStatus(
           badgeLabel: os.badges.closedWeather,
           reason: fmt(os.reasons.closedWeatherStorm, vars),
           todayHoursText,
+          seasonPeriodText,
           manualOverride,
           checkedAt: clock.timeStr,
         };
@@ -371,6 +455,7 @@ export function evaluateSpotOperatingStatus(
           badgeLabel: os.badges.closedWeather,
           reason: fmt(os.reasons.closedWeatherStorm, vars),
           todayHoursText,
+          seasonPeriodText,
           manualOverride,
           checkedAt: clock.timeStr,
         };
@@ -385,6 +470,7 @@ export function evaluateSpotOperatingStatus(
           badgeLabel: os.badges.closedWeather,
           reason: fmt(os.reasons.closedWeatherStorm, vars),
           todayHoursText,
+          seasonPeriodText,
           manualOverride,
           checkedAt: clock.timeStr,
         };
@@ -392,7 +478,7 @@ export function evaluateSpotOperatingStatus(
     }
   }
 
-  // 4. Outside operating hours check
+  // 5. Outside operating hours check
   if (!isWithinHours) {
     return {
       spotId,
@@ -401,12 +487,13 @@ export function evaluateSpotOperatingStatus(
       badgeLabel: os.badges.closedHours,
       reason: fmt(os.reasons.closedHours, { hours: todayHoursText }),
       todayHoursText,
+      seasonPeriodText,
       manualOverride,
       checkedAt: clock.timeStr,
     };
   }
 
-  // 5. Open now — check moderate weather advisories or normal open
+  // 6. Open now — check moderate weather advisories or normal open
   if (weather) {
     const wCat = weather.weatherCategory;
     const wind = weather.windSpeedKmH;
@@ -430,6 +517,7 @@ export function evaluateSpotOperatingStatus(
           badgeLabel: os.badges.caution,
           reason: fmt(os.reasons.cautionWind, vars),
           todayHoursText,
+          seasonPeriodText,
           manualOverride,
           checkedAt: clock.timeStr,
         };
@@ -442,6 +530,7 @@ export function evaluateSpotOperatingStatus(
           badgeLabel: os.badges.caution,
           reason: fmt(os.reasons.cautionRain, vars),
           todayHoursText,
+          seasonPeriodText,
           manualOverride,
           checkedAt: clock.timeStr,
         };
@@ -455,6 +544,7 @@ export function evaluateSpotOperatingStatus(
           badgeLabel: os.badges.caution,
           reason: fmt(os.reasons.cautionCloudyStars, vars),
           todayHoursText,
+          seasonPeriodText,
           manualOverride,
           checkedAt: clock.timeStr,
         };
@@ -468,6 +558,7 @@ export function evaluateSpotOperatingStatus(
           badgeLabel: os.badges.caution,
           reason: fmt(os.reasons.cautionOnsenOutdoor, vars),
           todayHoursText,
+          seasonPeriodText,
           manualOverride,
           checkedAt: clock.timeStr,
         };
@@ -480,6 +571,7 @@ export function evaluateSpotOperatingStatus(
           badgeLabel: os.badges.open,
           reason: fmt(os.reasons.openIndoorRain, vars),
           todayHoursText,
+          seasonPeriodText,
           manualOverride,
           checkedAt: clock.timeStr,
         };
@@ -498,6 +590,7 @@ export function evaluateSpotOperatingStatus(
           badgeLabel: os.badges.caution,
           reason: fmt(os.reasons.cautionWind, vars),
           todayHoursText,
+          seasonPeriodText,
           manualOverride,
           checkedAt: clock.timeStr,
         };
@@ -510,12 +603,12 @@ export function evaluateSpotOperatingStatus(
           badgeLabel: os.badges.caution,
           reason: fmt(os.reasons.cautionRain, vars),
           todayHoursText,
+          seasonPeriodText,
           manualOverride,
           checkedAt: clock.timeStr,
         };
       }
     } else if (wCat === 'rain' || precip >= 1) {
-      // indoor / town_indoor in rain
       return {
         spotId,
         code: 'open',
@@ -523,6 +616,7 @@ export function evaluateSpotOperatingStatus(
         badgeLabel: os.badges.open,
         reason: fmt(os.reasons.openIndoorRain, vars),
         todayHoursText,
+        seasonPeriodText,
         manualOverride,
         checkedAt: clock.timeStr,
       };
@@ -535,12 +629,12 @@ export function evaluateSpotOperatingStatus(
       badgeLabel: os.badges.open,
       reason: fmt(schedule.is24h ? os.reasons.open24h : os.reasons.openNormal, vars),
       todayHoursText,
+      seasonPeriodText,
       manualOverride,
       checkedAt: clock.timeStr,
     };
   }
 
-  // Fallback before weather resolves
   return {
     spotId,
     code: 'open',
@@ -548,9 +642,116 @@ export function evaluateSpotOperatingStatus(
     badgeLabel: os.badges.open,
     reason: todayHoursText,
     todayHoursText,
+    seasonPeriodText,
     manualOverride,
     checkedAt: clock.timeStr,
   };
+}
+
+export interface SpotDateAvailability {
+  isAvailable: boolean;
+  code?: 'closed_season' | 'closed_holiday' | 'closed_manual';
+  badgeLabel?: string;
+  reason?: string;
+  seasonLabel?: string;
+  nextOpenDateStr?: string;
+}
+
+/**
+ * Evaluates whether a given YYYY-MM-DD calendar date falls within the spot's
+ * seasonal opening period and non-holiday days (respecting staff overrides for today).
+ */
+export function evaluateSpotDateAvailability(
+  spotId: string,
+  dateStr: string,
+  lang: Language | string = 'ja',
+  manualOverride?: ManualOperatingOverride
+): SpotDateAvailability {
+  const os = getAppViewT(lang).operatingStatus;
+  const schedule = SPOT_SCHEDULES[spotId];
+  if (!schedule) {
+    return { isAvailable: true };
+  }
+
+  const seasonLabel = schedule.seasonKey ? os.seasons[schedule.seasonKey] : undefined;
+  const parts = dateStr.split('-').map((v) => parseInt(v, 10));
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) {
+    return { isAvailable: true, seasonLabel };
+  }
+
+  const [y, mo, da] = parts;
+  const targetDate = new Date(y, mo - 1, da, 12, 0, 0);
+  const jstTodayStr = getNichinanJstClock().dateStr;
+  const resolvedOverride = manualOverride ?? storageService.getSpotStatusOverride(spotId);
+
+  if (dateStr === jstTodayStr) {
+    if (resolvedOverride === 'force_open') {
+      return { isAvailable: true, seasonLabel };
+    }
+    if (resolvedOverride === 'force_closed_weather') {
+      return {
+        isAvailable: false,
+        code: 'closed_manual',
+        badgeLabel: os.badges.closedWeather,
+        reason: os.reasons.closedManualWeather,
+        seasonLabel,
+        nextOpenDateStr: findNextOpenDateStr(schedule, targetDate),
+      };
+    }
+    if (resolvedOverride === 'force_closed_temp') {
+      return {
+        isAvailable: false,
+        code: 'closed_manual',
+        badgeLabel: os.badges.closedManual,
+        reason: os.reasons.closedManualTemp,
+        seasonLabel,
+        nextOpenDateStr: findNextOpenDateStr(schedule, targetDate),
+      };
+    }
+  }
+
+  if (schedule.isInSeason && !schedule.isInSeason({ month: mo, day: da })) {
+    return {
+      isAvailable: false,
+      code: 'closed_season',
+      badgeLabel: os.badges.closedSeason,
+      reason: fmt(os.reasons.closedSeason, { season: seasonLabel || os.badges.closedSeason }),
+      seasonLabel,
+      nextOpenDateStr: findNextOpenDateStr(schedule, targetDate),
+    };
+  }
+
+  const dow = targetDate.getDay();
+  if (schedule.closedWeekdays?.includes(dow)) {
+    return {
+      isAvailable: false,
+      code: 'closed_holiday',
+      badgeLabel: os.badges.closedHoliday,
+      reason: fmt(os.reasons.closedHolidayWeekday, {
+        weekday: getWeekdayLabel(dow, os.weekdays),
+      }),
+      seasonLabel,
+      nextOpenDateStr: findNextOpenDateStr(schedule, targetDate),
+    };
+  }
+
+  return { isAvailable: true, seasonLabel };
+}
+
+function findNextOpenDateStr(schedule: SpotOperatingSchedule, fromDate: Date): string {
+  const cursor = new Date(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate(), 12, 0, 0);
+  for (let i = 1; i <= 366; i++) {
+    cursor.setDate(cursor.getDate() + 1);
+    const mo = cursor.getMonth() + 1;
+    const da = cursor.getDate();
+    const dow = cursor.getDay();
+    const inSeason = schedule.isInSeason ? schedule.isInSeason({ month: mo, day: da }) : true;
+    const isHoliday = schedule.closedWeekdays ? schedule.closedWeekdays.includes(dow) : false;
+    if (inSeason && !isHoliday) {
+      return `${cursor.getFullYear()}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`;
+    }
+  }
+  return '';
 }
 
 export function getCachedSpotOperatingStatus(

@@ -26,6 +26,7 @@ export type OperatingStatusCode =
   | 'caution'
   | 'closed_weather'
   | 'closed_holiday'
+  | 'closed_season'
   | 'closed_hours'
   | 'closed_manual';
 
@@ -42,6 +43,7 @@ export interface SpotOperatingStatus {
   badgeLabel: string;
   reason: string;
   todayHoursText: string;
+  seasonPeriodText?: string;
   manualOverride: ManualOperatingOverride;
   checkedAt: string;
 }

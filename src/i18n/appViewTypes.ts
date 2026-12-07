@@ -602,6 +602,7 @@ export interface AppViewTranslation {
       caution: string;
       closedWeather: string;
       closedHoliday: string;
+      closedSeason: string;
       closedHours: string;
       closedManual: string;
       checking: string;
@@ -619,11 +620,28 @@ export interface AppViewTranslation {
       closedWeatherValley: string;
       closedWeatherStars: string;
       closedHolidayWed: string;
+      closedHolidayWeekday: string;
+      closedSeason: string;
       closedHours: string;
       closedManualWeather: string;
       closedManualTemp: string;
       openManual: string;
     };
+    weekdays: {
+      sun: string;
+      mon: string;
+      tue: string;
+      wed: string;
+      thu: string;
+      fri: string;
+      sat: string;
+    };
+    seasons: {
+      summerBeach: string;
+      summerMarine: string;
+      strawberry: string;
+    };
+    switchToOpenDate: string;
     hoursTodayPrefix: string;
     openAllDayText: string;
     filterOpenOnly: string;
