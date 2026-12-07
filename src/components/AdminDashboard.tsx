@@ -19,6 +19,9 @@ import {
   KeyRound,
   Lock,
   CloudSun,
+  Store,
+  Ban,
+  Check,
 } from 'lucide-react';
 import { Language, getLocalizedSpot, getSpotTranslation } from '../i18n/translations';
 import { getAppViewT, fmt } from '../i18n/appViewTranslations';
@@ -27,6 +30,8 @@ interface AdminDashboardProps {
   reservations: Reservation[];
   spots: NichinanSpot[];
   staffToken: string | null;
+  assignedSpotId?: string | null;
+  onAssignSpot?: (spotId: string | null) => void;
   onTokenUpdated: (newToken: string) => void;
   onOpenScanner: () => void;
   onLogout: () => void;
@@ -38,15 +43,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   reservations,
   spots,
   staffToken,
+  assignedSpotId: propAssignedSpotId,
+  onAssignSpot,
   onTokenUpdated,
   onOpenScanner,
   onLogout,
   onRefresh,
   currentLanguage = 'ja',
 }) => {
+  const [assignedSpotId, setAssignedSpotId] = useState<string | null>(() =>
+    propAssignedSpotId !== undefined ? propAssignedSpotId : storageService.getStaffAssignedSpotId()
+  );
+  const [isChangingAssignedSpot, setIsChangingAssignedSpot] = useState<boolean>(false);
+  const [filterMode, setFilterMode] = useState<'assigned_only' | 'all'>('assigned_only');
   const [saveToast, setSaveToast] = useState<string>('');
   const [selectedSpotFilter, setSelectedSpotFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+
+  useEffect(() => {
+    if (propAssignedSpotId !== undefined) {
+      setAssignedSpotId(propAssignedSpotId);
+    }
+  }, [propAssignedSpotId]);
 
   const [currentPassword, setCurrentPassword] = useState<string>('');
   const [newPassword, setNewPassword] = useState<string>('');
@@ -159,7 +177,40 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     onRefresh();
   };
 
+  const handleSelectAssignedSpot = (spotId: string | null) => {
+    storageService.setStaffAssignedSpotId(spotId);
+    setAssignedSpotId(spotId);
+    if (onAssignSpot) {
+      onAssignSpot(spotId);
+    }
+    setIsChangingAssignedSpot(false);
+    if (spotId) {
+      setFilterMode('assigned_only');
+      const spotObj = spots.find((s) => s.id === spotId);
+      const spotName = spotObj ? (getSpotTranslation(spotId, currentLanguage)?.name || spotObj.name) : spotId;
+      setSaveToast(`担当観光スポットを「${spotName}」に登録しました`);
+    } else {
+      setSaveToast('担当スポットを解除しました（全施設モード）');
+    }
+    setTimeout(() => setSaveToast(''), 3000);
+    onRefresh();
+  };
+
+  const assignedSpot = spots.find((s) => s.id === assignedSpotId);
+  const assignedSpotName = assignedSpot
+    ? getSpotTranslation(assignedSpot.id, currentLanguage)?.name || assignedSpot.name
+    : '';
+
+  const reservationSpots = spots.filter((s) => s.requiresReservation);
+
   const handleMarkAsUsed = (reservationId: string) => {
+    const target = reservations.find((r) => r.id === reservationId);
+    if (assignedSpotId && target && target.spotId !== assignedSpotId) {
+      const targetSpotName = getSpotTranslation(target.spotId, currentLanguage)?.name || target.spotName;
+      setSaveToast(`⚠️ 受付不可: 「${targetSpotName}」のチケットは当施設（${assignedSpotName}）では受付できません`);
+      setTimeout(() => setSaveToast(''), 3500);
+      return;
+    }
     storageService.updateReservationStatus(reservationId, 'used');
     onRefresh();
     setSaveToast(a.dashToastMarkedUsed);
@@ -168,7 +219,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   // Filter reservations
   const filteredReservations = reservations.filter((res) => {
-    if (selectedSpotFilter !== 'all' && res.spotId !== selectedSpotFilter) {
+    if (assignedSpotId && filterMode === 'assigned_only') {
+      if (res.spotId !== assignedSpotId) {
+        return false;
+      }
+    } else if (selectedSpotFilter !== 'all' && res.spotId !== selectedSpotFilter) {
       return false;
     }
     if (searchQuery.trim()) {
@@ -186,6 +241,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const validCount = reservations.filter((r) => r.status === 'valid').length;
   const usedCount = reservations.filter((r) => r.status === 'used').length;
 
+  const assignedReservations = assignedSpotId
+    ? reservations.filter((r) => r.spotId === assignedSpotId)
+    : [];
+  const assignedValidCount = assignedReservations.filter((r) => r.status === 'valid').length;
+  const assignedUsedCount = assignedReservations.filter((r) => r.status === 'used').length;
+
   return (
     <div className="space-y-6 pb-20">
       {/* Admin Header */}
@@ -200,6 +261,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <span className="text-[10px] bg-sky-900 text-sky-300 px-2 py-0.5 rounded font-mono border border-sky-700">
                 {a.dashStaffBadge}
               </span>
+              {assignedSpot && (
+                <span className="text-[10px] bg-emerald-900 text-emerald-300 px-2 py-0.5 rounded font-bold border border-emerald-600 flex items-center gap-1">
+                  <Store className="w-3 h-3" />
+                  <span>{assignedSpotName} 受付中</span>
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-400">{a.dashSubtitle}</p>
           </div>
@@ -232,6 +299,117 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <div className="p-3 bg-emerald-100 border border-emerald-300 text-emerald-900 rounded-xl text-xs font-bold text-center animate-bounce">
           {saveToast}
         </div>
+      )}
+
+      {/* Spot Registration & Assignment Section (自観光スポット登録・受付管理) */}
+      {!assignedSpotId || isChangingAssignedSpot ? (
+        <section className="bg-gradient-to-br from-amber-50 to-orange-50 border-2 border-amber-300 rounded-3xl p-5 sm:p-6 shadow-md space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="w-10 h-10 rounded-2xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <Store className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-sm sm:text-base font-extrabold text-amber-950">
+                  受付を行う観光スポットを登録・選択してください
+                </h2>
+                <p className="text-xs text-amber-800">
+                  自施設を登録すると、該当する事前予約チケットのみが表示され、他施設チケットの誤受付を防止します。
+                </p>
+              </div>
+            </div>
+            {assignedSpotId && (
+              <button
+                type="button"
+                onClick={() => setIsChangingAssignedSpot(false)}
+                className="text-xs text-slate-600 hover:text-slate-800 underline font-semibold self-end sm:self-auto cursor-pointer"
+              >
+                キャンセル
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+            {reservationSpots.map((spot) => {
+              const loc = getLocalizedSpot(spot, currentLanguage);
+              const isSelected = assignedSpotId === spot.id;
+              return (
+                <button
+                  key={spot.id}
+                  type="button"
+                  onClick={() => handleSelectAssignedSpot(spot.id)}
+                  className={`p-3 rounded-2xl border-2 transition-all text-left flex flex-col justify-between gap-1 cursor-pointer ${
+                    isSelected
+                      ? 'bg-sky-600 text-white border-sky-600 shadow-md scale-[1.02]'
+                      : 'bg-white hover:bg-amber-100/60 border-amber-200 text-slate-800 hover:border-amber-400 shadow-2xs'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-2xl">{spot.imageEmoji}</span>
+                    {isSelected && (
+                      <span className="text-[10px] bg-white text-sky-700 px-1.5 py-0.5 rounded font-extrabold">
+                        担当中
+                      </span>
+                    )}
+                  </div>
+                  <div>
+                    <p className={`text-xs font-bold truncate ${isSelected ? 'text-white' : 'text-slate-900'}`}>
+                      {loc.name}
+                    </p>
+                    <p className={`text-[10px] truncate ${isSelected ? 'text-sky-100' : 'text-slate-500'}`}>
+                      {loc.area}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ) : (
+        <section className="bg-gradient-to-r from-sky-900 via-indigo-950 to-slate-900 text-white p-5 sm:p-6 rounded-3xl border-2 border-sky-400/80 shadow-xl space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <span className="text-3xl sm:text-4xl p-2.5 bg-white/10 rounded-2xl border border-white/20 shrink-0">
+                {assignedSpot.imageEmoji}
+              </span>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[11px] font-bold text-sky-300 bg-sky-950 px-2.5 py-0.5 rounded-full border border-sky-500/50">
+                    担当観光スポット登録済み
+                  </span>
+                  <span className="text-[11px] bg-emerald-500/20 text-emerald-300 px-2.5 py-0.5 rounded-full font-bold flex items-center gap-1 border border-emerald-500/40">
+                    <ShieldCheck className="w-3.5 h-3.5" /> 自施設専任モード
+                  </span>
+                </div>
+                <h2 className="text-base sm:text-xl font-extrabold text-white mt-1">
+                  {assignedSpotName} 受付管理窓口
+                </h2>
+                <p className="text-xs text-sky-200/80 mt-0.5">
+                  ※ 当施設への事前予約チケットのみが表示・受付可能です。他施設チケットの誤受付を防止しています。
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsChangingAssignedSpot(true)}
+                className="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/30 text-white text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+              >
+                <Store className="w-4 h-4 text-sky-300" />
+                <span>担当施設を変更</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectAssignedSpot(null)}
+                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-300 text-xs font-semibold transition-all cursor-pointer"
+                title="全施設管理モードに切り替え"
+              >
+                解除
+              </button>
+            </div>
+          </div>
+        </section>
       )}
 
       {/* Spot Congestion Quick Update Panel */}
@@ -405,10 +583,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <Users className="w-5 h-5 text-indigo-600" />
-              <h2 className="text-sm sm:text-base font-bold text-slate-800">{a.dashResTitle}</h2>
+              <h2 className="text-sm sm:text-base font-bold text-slate-800">
+                {assignedSpot ? `${assignedSpotName} ${a.dashResTitle}` : a.dashResTitle}
+              </h2>
             </div>
             <p className="text-xs text-slate-500">
-              {fmt(a.dashResCounts, { valid: validCount, used: usedCount })}
+              {assignedSpot ? (
+                <>
+                  <strong className="text-sky-800">当施設:</strong> 未受付 {assignedValidCount}件 / 受付済 {assignedUsedCount}件
+                  <span className="text-slate-400 ml-2">（全体: {validCount}件 / {usedCount}件）</span>
+                </>
+              ) : (
+                fmt(a.dashResCounts, { valid: validCount, used: usedCount })
+              )}
             </p>
           </div>
 
@@ -432,136 +619,208 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         </div>
 
-        {/* Spot Filter Pills */}
-        <div className="flex flex-wrap items-center gap-1.5 pb-1 text-xs">
-          <button
-            onClick={() => setSelectedSpotFilter('all')}
-            className={`px-3 py-1 rounded-lg font-medium transition-colors shrink-0 cursor-pointer ${
-              selectedSpotFilter === 'all'
-                ? 'bg-sky-600 text-white font-bold'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            {av.common.all}
-          </button>
-          {spots
-            .filter((s) => s.requiresReservation)
-            .map((spot) => {
-              const loc = getLocalizedSpot(spot, currentLanguage);
-              return (
-                <button
-                  key={spot.id}
-                  onClick={() => setSelectedSpotFilter(spot.id)}
-                  className={`px-3 py-1 rounded-lg font-medium transition-colors shrink-0 max-w-[180px] truncate cursor-pointer ${
-                    selectedSpotFilter === spot.id
-                      ? 'bg-sky-600 text-white font-bold'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  {loc.name}
-                </button>
-              );
-            })}
-        </div>
+        {/* Spot Filter Pills & Venue Mode Toggle */}
+        {assignedSpot ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-sky-50/70 p-2.5 rounded-2xl border border-sky-200">
+            <div className="flex items-center gap-2 text-xs">
+              <Store className="w-4 h-4 text-sky-700" />
+              <span className="font-bold text-sky-950">受付表示モード:</span>
+            </div>
+            <div className="flex items-center gap-1.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setFilterMode('assigned_only')}
+                className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  filterMode === 'assigned_only'
+                    ? 'bg-sky-600 text-white shadow-xs'
+                    : 'bg-white text-slate-700 hover:bg-sky-100 border border-slate-200'
+                }`}
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>当施設のみ ({assignedReservations.length}件)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterMode('all')}
+                className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
+                  filterMode === 'all'
+                    ? 'bg-slate-800 text-white shadow-xs'
+                    : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                }`}
+              >
+                <span>全施設を表示 ({reservations.length}件・他施設は受付ロック)</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 pb-1 text-xs">
+              <button
+                onClick={() => setSelectedSpotFilter('all')}
+                className={`px-3 py-1 rounded-lg font-medium transition-colors shrink-0 cursor-pointer ${
+                  selectedSpotFilter === 'all'
+                    ? 'bg-sky-600 text-white font-bold'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {av.common.all}
+              </button>
+              {spots
+                .filter((s) => s.requiresReservation)
+                .map((spot) => {
+                  const loc = getLocalizedSpot(spot, currentLanguage);
+                  return (
+                    <button
+                      key={spot.id}
+                      onClick={() => setSelectedSpotFilter(spot.id)}
+                      className={`px-3 py-1 rounded-lg font-medium transition-colors shrink-0 max-w-[180px] truncate cursor-pointer ${
+                        selectedSpotFilter === spot.id
+                          ? 'bg-sky-600 text-white font-bold'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      {loc.name}
+                    </button>
+                  );
+                })}
+            </div>
+            <p className="text-[11px] text-amber-700 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
+              💡 自施設のチケットのみを表示・受付するには、上部の「受付を行う観光スポットを登録・選択」から自施設を登録してください。
+            </p>
+          </div>
+        )}
 
         {/* Reservation Cards List */}
         <div className="space-y-2.5">
-          {filteredReservations.map((res) => {
-            const displaySpotName =
-              getSpotTranslation(res.spotId, currentLanguage)?.name || res.spotName;
-            const formattedRep = av.common.honorific
-              ? `${res.customerName} ${av.common.honorific}`
-              : res.customerName;
-            const guestText = fmt(av.ticket.guestsSummary, {
-              adults: res.adultCount,
-              childrenPart:
-                res.childCount > 0 ? fmt(av.ticket.guestsChildPart, { count: res.childCount }) : '',
-              total: res.adultCount + res.childCount,
-            });
-            return (
-              <div
-                key={res.id}
-                className={`p-4 rounded-2xl border transition-all flex flex-col md:flex-row md:items-center justify-between gap-3 ${
-                  res.status === 'valid'
-                    ? 'bg-white border-slate-200 hover:border-sky-300'
-                    : 'bg-emerald-50/40 border-emerald-200'
-                }`}
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-mono text-xs font-bold text-sky-800 bg-sky-50 px-2 py-0.5 rounded">
-                      {res.ticketNumber}
-                    </span>
-                    <span className="font-bold text-xs sm:text-sm text-slate-900">
-                      {displaySpotName}
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${
-                        res.status === 'valid'
-                          ? 'bg-amber-100 text-amber-900 border border-amber-300'
-                          : 'bg-emerald-600 text-white shadow-2xs'
-                      }`}
-                    >
-                      {res.status === 'valid' ? (
-                        a.dashStatusValid
-                      ) : (
-                        <>
-                          <CheckCircle2 className="w-3 h-3" />
-                          <span>{a.dashStatusUsed}</span>
-                        </>
+          {filteredReservations.length === 0 ? (
+            <div className="p-8 text-center bg-slate-50 border border-slate-200 rounded-2xl text-slate-500 space-y-2">
+              <p className="font-bold text-sm text-slate-700">
+                {assignedSpot
+                  ? `「${assignedSpotName}」の該当する事前予約チケットは現在ありません`
+                  : '該当する事前予約チケットは見つかりませんでした'}
+              </p>
+              <p className="text-xs text-slate-500">
+                お客様がアプリ上で事前予約を完了すると、リアルタイムでここにチケットが表示されます。
+              </p>
+            </div>
+          ) : (
+            filteredReservations.map((res) => {
+              const displaySpotName =
+                getSpotTranslation(res.spotId, currentLanguage)?.name || res.spotName;
+              const formattedRep = av.common.honorific
+                ? `${res.customerName} ${av.common.honorific}`
+                : res.customerName;
+              const guestText = fmt(av.ticket.guestsSummary, {
+                adults: res.adultCount,
+                childrenPart:
+                  res.childCount > 0 ? fmt(av.ticket.guestsChildPart, { count: res.childCount }) : '',
+                total: res.adultCount + res.childCount,
+              });
+              const isPermitted = !assignedSpotId || res.spotId === assignedSpotId;
+
+              return (
+                <div
+                  key={res.id}
+                  className={`p-4 rounded-2xl border transition-all flex flex-col md:flex-row md:items-center justify-between gap-3 ${
+                    res.status === 'valid'
+                      ? isPermitted
+                        ? 'bg-white border-slate-200 hover:border-sky-300'
+                        : 'bg-slate-50/70 border-slate-300 opacity-90'
+                      : 'bg-emerald-50/40 border-emerald-200'
+                  }`}
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono text-xs font-bold text-sky-800 bg-sky-50 px-2 py-0.5 rounded">
+                        {res.ticketNumber}
+                      </span>
+                      <span className="font-bold text-xs sm:text-sm text-slate-900">
+                        {displaySpotName}
+                      </span>
+                      {!isPermitted && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
+                          <Ban className="w-3 h-3 text-rose-500" />
+                          <span>他施設チケット</span>
+                        </span>
                       )}
-                    </span>
+                      <span
+                        className={`inline-flex items-center gap-1 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${
+                          res.status === 'valid'
+                            ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                            : 'bg-emerald-600 text-white shadow-2xs'
+                        }`}
+                      >
+                        {res.status === 'valid' ? (
+                          a.dashStatusValid
+                        ) : (
+                          <>
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>{a.dashStatusUsed}</span>
+                          </>
+                        )}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-3 text-xs text-slate-600 flex-wrap">
+                      <span>
+                        {a.dashRepPrefix}{' '}
+                        <strong className="text-slate-800">{formattedRep}</strong> ({res.phone})
+                      </span>
+                      <span>
+                        {a.dashSlotPrefix}{' '}
+                        <strong className="text-slate-800">
+                          {res.date} {res.timeRange}
+                        </strong>
+                      </span>
+                      <span>
+                        {a.dashGuestsPrefix} {guestText}
+                      </span>
+                      <span className="font-bold text-slate-800">
+                        ¥{res.totalAmount.toLocaleString()}
+                      </span>
+                      {res.selectedOption && (
+                        <span className="text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded text-[11px]">
+                          {res.selectedOption}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-3 text-xs text-slate-600 flex-wrap">
-                    <span>
-                      {a.dashRepPrefix}{' '}
-                      <strong className="text-slate-800">{formattedRep}</strong> ({res.phone})
-                    </span>
-                    <span>
-                      {a.dashSlotPrefix}{' '}
-                      <strong className="text-slate-800">
-                        {res.date} {res.timeRange}
-                      </strong>
-                    </span>
-                    <span>
-                      {a.dashGuestsPrefix} {guestText}
-                    </span>
-                    <span className="font-bold text-slate-800">
-                      ¥{res.totalAmount.toLocaleString()}
-                    </span>
-                    {res.selectedOption && (
-                      <span className="text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded text-[11px]">
-                        {res.selectedOption}
+                  {/* Action Buttons */}
+                  <div className="flex items-center gap-2 shrink-0 self-end md:self-auto">
+                    {res.status === 'valid' ? (
+                      isPermitted ? (
+                        <button
+                          onClick={() => handleMarkAsUsed(res.id)}
+                          className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs flex items-center gap-1 transition-colors cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>{a.dashManualCheckIn}</span>
+                        </button>
+                      ) : (
+                        <div
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-300 text-slate-500 text-xs font-bold cursor-not-allowed select-none"
+                          title={`このチケットは「${displaySpotName}」の予約です。当施設（${assignedSpotName}）では受付できません。`}
+                        >
+                          <Ban className="w-3.5 h-3.5 text-rose-500" />
+                          <span>他施設のため受付不可</span>
+                        </div>
+                      )
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-extrabold">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+                        <span>
+                          {fmt(a.dashCheckedInWithTime, {
+                            time: res.usedAt?.split(' ')[1] || a.dashDoneWord,
+                          })}
+                        </span>
                       </span>
                     )}
                   </div>
                 </div>
-
-                {/* Action Buttons */}
-                <div className="flex items-center gap-2 shrink-0 self-end md:self-auto">
-                  {res.status === 'valid' ? (
-                    <button
-                      onClick={() => handleMarkAsUsed(res.id)}
-                      className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs flex items-center gap-1 transition-colors cursor-pointer"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>{a.dashManualCheckIn}</span>
-                    </button>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-extrabold">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
-                      <span>
-                        {fmt(a.dashCheckedInWithTime, {
-                          time: res.usedAt?.split(' ')[1] || a.dashDoneWord,
-                        })}
-                      </span>
-                    </span>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+              );
+            })
+          )}
         </div>
       </section>
 

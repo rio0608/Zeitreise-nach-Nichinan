@@ -38,17 +38,17 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
   const slides = useMemo(() => {
     if (slideCategoryFilter === 'day') {
       return allSlides.filter((s) =>
-        ['slide-sunmesse', 'slide-udo', 'slide-obi', 'slide-coast', 'slide-michi-nango', 'slide-inohae', 'slide-horikawa', 'slide-carp-road', 'slide-carp-station', 'slide-katsuo'].includes(s.id)
+        ['slide-sunmesse', 'slide-udo', 'slide-obi', 'slide-coast', 'slide-michi-nango', 'slide-inohae', 'slide-horikawa', 'slide-carp-road', 'slide-carp-station', 'slide-katsuo', 'slide-hinata-no-yado'].includes(s.id)
       );
     }
     if (slideCategoryFilter === 'sunset') {
       return allSlides.filter((s) =>
-        ['slide-sunmesse', 'slide-udo', 'slide-coast', 'slide-michi-nango', 'slide-obi', 'slide-horikawa', 'slide-carp-road', 'slide-carp-station', 'slide-aburatsu-bar', 'slide-nango-onsen'].includes(s.id)
+        ['slide-sunmesse', 'slide-udo', 'slide-coast', 'slide-michi-nango', 'slide-obi', 'slide-horikawa', 'slide-carp-road', 'slide-carp-station', 'slide-aburatsu-bar', 'slide-nango-onsen', 'slide-hinata-no-yado'].includes(s.id)
       );
     }
     if (slideCategoryFilter === 'night') {
       return allSlides.filter((s) =>
-        ['slide-aburatsu-bar', 'slide-nango-onsen', 'slide-stargazing', 'slide-obi', 'slide-horikawa', 'slide-carp-station'].includes(s.id)
+        ['slide-aburatsu-bar', 'slide-nango-onsen', 'slide-stargazing', 'slide-obi', 'slide-horikawa', 'slide-carp-station', 'slide-hinata-no-yado'].includes(s.id)
       );
     }
     return allSlides;
