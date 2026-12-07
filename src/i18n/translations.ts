@@ -1,18 +1,33 @@
 import {
   SUPPORTED_LANGUAGES,
   EXTRA_UI_TRANSLATIONS,
-  EXTRA_SPOT_TRANSLATIONS,
   LanguageOption,
 } from './extraLanguages';
+import { FullSpotTranslation, SpotId, SpotTranslationMap } from './spotTypes';
+import { SPOTS_EN_ZH_KO_TW } from './spotsLangEnZhKoTw';
+import { SPOTS_SE_ASIA } from './spotsLangSeAsia';
+import { SPOTS_FR_ES_DE } from './spotsLangFrEsDe';
+import { SPOTS_IT_PT } from './spotsLangItPt';
+import { SPOTS_RU_NL_AR } from './spotsLangRuNlAr';
+import { SPOTS_HI_TR } from './spotsLangHiTr';
 
 export type Language = 'ja' | 'en' | 'zh' | (string & {});
 export { SUPPORTED_LANGUAGES };
-export type { LanguageOption };
+export type { LanguageOption, FullSpotTranslation, SpotId, SpotTranslationMap };
 
 export function isSupportedLanguage(code: string | null | undefined): code is Language {
   if (!code) return false;
   return SUPPORTED_LANGUAGES.some((l) => l.code === code);
 }
+
+export const ALL_SPOT_TRANSLATIONS: Record<string, SpotTranslationMap> = {
+  ...SPOTS_EN_ZH_KO_TW,
+  ...SPOTS_SE_ASIA,
+  ...SPOTS_FR_ES_DE,
+  ...SPOTS_IT_PT,
+  ...SPOTS_RU_NL_AR,
+  ...SPOTS_HI_TR,
+};
 
 export interface SpotTranslation {
   name: string;
@@ -25,6 +40,8 @@ export interface SpotTranslation {
   nightHours?: string;
   tags: string[];
   reservationOptions?: string[];
+  slideSubTitle?: string;
+  slideTag?: string;
 }
 
 export const SPOT_TRANSLATIONS: Record<string, Record<'en' | 'zh', SpotTranslation>> = {
@@ -917,21 +934,12 @@ export function getSpotTranslation(
 ): Partial<SpotTranslation> | null {
   if (!spotId || lang === 'ja') return null;
 
-  if (lang === 'en' || lang === 'zh') {
-    return SPOT_TRANSLATIONS[spotId]?.[lang] || null;
+  const langMap = ALL_SPOT_TRANSLATIONS[lang];
+  if (langMap && (spotId as SpotId) in langMap) {
+    return langMap[spotId as SpotId];
   }
 
-  const enBase = SPOT_TRANSLATIONS[spotId]?.en;
-  const extra = EXTRA_SPOT_TRANSLATIONS[spotId]?.[lang];
-  if (extra) {
-    return {
-      ...(enBase || {}),
-      ...extra,
-    };
-  }
-
-  // Default non-Japanese fallback uses English spot details
-  return enBase || null;
+  return ALL_SPOT_TRANSLATIONS.en?.[spotId as SpotId] || SPOT_TRANSLATIONS[spotId]?.en || null;
 }
 
 // Helper function to return a translated spot
@@ -957,5 +965,7 @@ export function getLocalizedSpot(spot: any, lang: Language | string = 'ja') {
     nightHours: trans.nightHours || spot.nightHours,
     tags: trans.tags || spot.tags,
     reservationOptions: trans.reservationOptions || spot.reservationOptions,
+    slideSubTitle: trans.slideSubTitle,
+    slideTag: trans.slideTag,
   };
 }

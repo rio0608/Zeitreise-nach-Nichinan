@@ -1,7 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { NichinanSpot, TimeTheme, LiveCongestionInfo } from '../types';
+import { NichinanSpot, TimeTheme, LiveCongestionInfo, SpotOperatingStatus } from '../types';
 import { calculateLiveCongestion, getSpotDistanceInfo } from '../services/congestionService';
+import {
+  fetchSpotOperatingStatus,
+  getCachedSpotOperatingStatus,
+} from '../services/operatingStatusService';
 import { Language, UI_TRANSLATIONS, getLocalizedSpot } from '../i18n/translations';
+import { getAppViewT, fmt } from '../i18n/appViewTranslations';
 import { SpotWeatherWidget } from './SpotWeatherWidget';
 import {
   MapPin,
@@ -19,6 +24,10 @@ import {
   Users,
   ZoomIn,
   X,
+  CheckCircle2,
+  AlertTriangle,
+  CloudOff,
+  Ban,
 } from 'lucide-react';
 
 interface SpotCardProps {
@@ -26,6 +35,7 @@ interface SpotCardProps {
   currentTheme: TimeTheme;
   onBookSpot: (spot: NichinanSpot) => void;
   liveCongestion?: LiveCongestionInfo;
+  operatingStatus?: SpotOperatingStatus;
   userLocation?: { latitude: number; longitude: number } | null;
   onRequestLocation?: () => void;
   currentLanguage?: Language;
@@ -38,6 +48,7 @@ export const SpotCard: React.FC<SpotCardProps> = ({
   currentTheme,
   onBookSpot,
   liveCongestion,
+  operatingStatus,
   userLocation,
   onRequestLocation,
   currentLanguage = 'ja',
@@ -46,6 +57,39 @@ export const SpotCard: React.FC<SpotCardProps> = ({
 }) => {
   const [isDetailsExpanded, setIsDetailsExpanded] = useState<boolean>(false);
   const [isPhotoPreviewOpen, setIsPhotoPreviewOpen] = useState<boolean>(false);
+  const [localStatus, setLocalStatus] = useState<SpotOperatingStatus | null>(() =>
+    operatingStatus || getCachedSpotOperatingStatus(spot.id, currentLanguage)
+  );
+
+  useEffect(() => {
+    if (operatingStatus) {
+      setLocalStatus(operatingStatus);
+    }
+  }, [operatingStatus]);
+
+  useEffect(() => {
+    let active = true;
+    const refreshStatus = async () => {
+      const next = await fetchSpotOperatingStatus(spot.id, currentLanguage);
+      if (active) {
+        setLocalStatus(next);
+      }
+    };
+    refreshStatus();
+
+    const onUpdate = () => {
+      refreshStatus();
+    };
+    window.addEventListener('nichinan_data_update', onUpdate);
+    window.addEventListener('storage', onUpdate);
+    const timer = window.setInterval(refreshStatus, 60000);
+    return () => {
+      active = false;
+      window.removeEventListener('nichinan_data_update', onUpdate);
+      window.removeEventListener('storage', onUpdate);
+      window.clearInterval(timer);
+    };
+  }, [spot.id, currentLanguage]);
 
   useEffect(() => {
     if (!isPhotoPreviewOpen) return;
@@ -57,7 +101,47 @@ export const SpotCard: React.FC<SpotCardProps> = ({
   }, [isPhotoPreviewOpen]);
 
   const t = UI_TRANSLATIONS[currentLanguage] || UI_TRANSLATIONS.ja;
+  const av = getAppViewT(currentLanguage);
   const localizedSpot = getLocalizedSpot(spot, currentLanguage);
+  const resolvedOperatingStatus = operatingStatus || localStatus;
+
+  const opBoxClass =
+    resolvedOperatingStatus?.code === 'open'
+      ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+      : resolvedOperatingStatus?.code === 'caution'
+      ? 'bg-amber-50 border-amber-300 text-amber-950'
+      : resolvedOperatingStatus?.code === 'closed_weather' ||
+        resolvedOperatingStatus?.code === 'closed_holiday' ||
+        resolvedOperatingStatus?.code === 'closed_manual'
+      ? 'bg-rose-50 border-rose-300 text-rose-950'
+      : 'bg-slate-100 border-slate-300 text-slate-800';
+
+  const opBadgeClass =
+    resolvedOperatingStatus?.code === 'open'
+      ? 'bg-emerald-600 text-white'
+      : resolvedOperatingStatus?.code === 'caution'
+      ? 'bg-amber-500 text-slate-950'
+      : resolvedOperatingStatus?.code === 'closed_weather' ||
+        resolvedOperatingStatus?.code === 'closed_holiday' ||
+        resolvedOperatingStatus?.code === 'closed_manual'
+      ? 'bg-rose-600 text-white'
+      : 'bg-slate-600 text-white';
+
+  const renderOperatingIcon = () => {
+    switch (resolvedOperatingStatus?.code) {
+      case 'open':
+        return <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />;
+      case 'caution':
+        return <AlertTriangle className="w-3.5 h-3.5 shrink-0" />;
+      case 'closed_weather':
+        return <CloudOff className="w-3.5 h-3.5 shrink-0" />;
+      case 'closed_holiday':
+      case 'closed_manual':
+        return <Ban className="w-3.5 h-3.5 shrink-0" />;
+      default:
+        return <Clock className="w-3.5 h-3.5 shrink-0" />;
+    }
+  };
 
   // Use provided live congestion or compute real-time default with user location
   const congestion =
@@ -66,6 +150,7 @@ export const SpotCard: React.FC<SpotCardProps> = ({
       userCoords: userLocation
         ? { latitude: userLocation.latitude, longitude: userLocation.longitude }
         : null,
+      lang: currentLanguage,
     });
 
   // Compute distance from user location
@@ -109,7 +194,7 @@ export const SpotCard: React.FC<SpotCardProps> = ({
           <button
             type="button"
             onClick={() => setIsPhotoPreviewOpen(true)}
-            aria-label={`${localizedSpot.name}の写真を拡大表示`}
+            aria-label={fmt(av.spotCardExtra.zoomPhotoAria, { name: localizedSpot.name })}
             className="block w-full h-full text-left cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
           >
             <img
@@ -127,7 +212,7 @@ export const SpotCard: React.FC<SpotCardProps> = ({
 
           {/* Top Left: Category */}
           <div className="absolute top-3 left-3 z-10 pointer-events-none">
-            <span className="text-[11px] font-bold text-white bg-black/55 backdrop-blur-xs px-2.5 py-1 rounded-lg border border-white/15 shadow-xs">
+            <span className="text-xs font-bold text-white bg-black/55 backdrop-blur-xs px-2.5 py-1 rounded-lg border border-white/15 shadow-xs">
               {localizedSpot.categoryLabel}
             </span>
           </div>
@@ -146,8 +231,8 @@ export const SpotCard: React.FC<SpotCardProps> = ({
                 e.stopPropagation();
                 setIsPhotoPreviewOpen(true);
               }}
-              aria-label="写真を大きく見る"
-              title="写真を大きく見る"
+              aria-label={av.spotCardExtra.zoomBtnLabel}
+              title={av.spotCardExtra.zoomBtnLabel}
               className="p-2 rounded-full bg-black/45 hover:bg-black/70 border border-white/30 text-white backdrop-blur-md transition-all shadow-sm cursor-pointer active:scale-90"
             >
               <ZoomIn className="w-3.5 h-3.5" />
@@ -187,10 +272,10 @@ export const SpotCard: React.FC<SpotCardProps> = ({
             </span>
 
             {distanceInfo ? (
-              <span className="text-[11px] font-bold bg-sky-950/85 border border-sky-400/40 text-sky-100 px-2 py-0.5 rounded-md backdrop-blur-xs flex items-center gap-1 shrink-0 tabular-nums">
+              <span className="text-xs font-bold bg-sky-950/85 border border-sky-400/40 text-sky-100 px-2 py-0.5 rounded-md backdrop-blur-xs flex items-center gap-1 shrink-0 tabular-nums">
                 <Navigation className="w-3 h-3 text-sky-300" />
                 <span>{distanceInfo.distanceKm}km</span>
-                <span className="text-white/80">
+                <span className="text-white/85">
                   ({distanceInfo.carMinutes}
                   {t.distMin})
                 </span>
@@ -202,10 +287,10 @@ export const SpotCard: React.FC<SpotCardProps> = ({
                   e.stopPropagation();
                   onRequestLocation();
                 }}
-                className="pointer-events-auto text-[11px] font-semibold text-sky-100 hover:text-white bg-black/55 hover:bg-black/75 px-2.5 py-0.5 rounded-md backdrop-blur-xs border border-white/20 transition-colors flex items-center gap-1 cursor-pointer shrink-0"
+                className="pointer-events-auto text-xs font-semibold text-sky-100 hover:text-white bg-black/55 hover:bg-black/75 px-2.5 py-0.5 rounded-md backdrop-blur-xs border border-white/20 transition-colors flex items-center gap-1 cursor-pointer shrink-0"
                 title={t.measureDistBtn}
               >
-                <Navigation className="w-2.5 h-2.5 text-sky-300" />
+                <Navigation className="w-3 h-3 text-sky-300" />
                 <span>{t.measureDistBtn}</span>
               </button>
             ) : null}
@@ -264,7 +349,7 @@ export const SpotCard: React.FC<SpotCardProps> = ({
               }`}
             >
               {spot.reservationType === 'group_only'
-                ? t.groupBookingTag || '個人不要・団体のみ要予約'
+                ? t.groupBookingTag
                 : spot.requiresReservation
                 ? t.requiresBooking
                 : t.freeAdmission}
@@ -279,7 +364,7 @@ export const SpotCard: React.FC<SpotCardProps> = ({
           </div>
 
           {/* Recommended Time-of-Day Indicators (Day vs Sunset vs Night) */}
-          <div className="flex items-center flex-wrap gap-1.5 text-[11px] font-bold">
+          <div className="flex items-center flex-wrap gap-1.5 text-xs font-bold">
             {spot.timeSuitability.includes('day') && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200">
                 <span>☀️</span>
@@ -301,9 +386,36 @@ export const SpotCard: React.FC<SpotCardProps> = ({
           </div>
 
           {/* Concise 2-Line Description */}
-          <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
+          <p className="text-xs sm:text-sm text-slate-600 line-clamp-2 leading-relaxed">
             {localizedSpot.description}
           </p>
+
+          {/* Live Operating Status Info Block (Weather / Regular Holiday / Hours) */}
+          <div className={`rounded-xl border p-2.5 space-y-1 text-xs ${opBoxClass}`}>
+            {resolvedOperatingStatus ? (
+              <>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-extrabold shadow-2xs ${opBadgeClass}`}
+                  >
+                    {renderOperatingIcon()}
+                    <span>{resolvedOperatingStatus.badgeLabel}</span>
+                  </span>
+                  <span className="text-[11px] font-semibold opacity-80 tabular-nums">
+                    {av.operatingStatus.hoursTodayPrefix} {resolvedOperatingStatus.todayHoursText}
+                  </span>
+                </div>
+                <p className="text-xs leading-relaxed font-medium">
+                  {resolvedOperatingStatus.reason}
+                </p>
+              </>
+            ) : (
+              <div className="flex items-center gap-1.5 text-xs text-slate-500 animate-pulse">
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                <span>{av.operatingStatus.badges.checking}</span>
+              </div>
+            )}
+          </div>
 
           {/* Clean Compact Live Summary (Congestion + Weather in 2 uncluttered lines) */}
           <div className="pt-2.5 pb-1 border-t border-slate-100 space-y-2">
@@ -316,9 +428,9 @@ export const SpotCard: React.FC<SpotCardProps> = ({
                 </span>
                 <span className="text-slate-500">({congestion.crowdPercentage}%)</span>
               </div>
-              <span className="text-[11px] text-slate-500 shrink-0">
+              <span className="text-xs text-slate-500 shrink-0">
                 {congestion.waitingMinutesEstimate > 0
-                  ? `${t.waitEstimated}${congestion.waitingMinutesEstimate}分`
+                  ? `${t.waitEstimated}${congestion.waitingMinutesEstimate} ${av.common.minutesUnit}`
                   : t.waitNone}
               </span>
             </div>
@@ -344,12 +456,12 @@ export const SpotCard: React.FC<SpotCardProps> = ({
                     rel="noopener noreferrer"
                     className="text-sky-700 hover:text-sky-900 font-bold inline-flex items-center gap-1 hover:underline"
                   >
-                    <span>Googleマップ交通状況</span>
+                    <span>{av.spotCardExtra.googleMapsTraffic}</span>
                     <ExternalLink className="w-3 h-3" />
                   </a>
                 </div>
                 {congestion.congestionReason && (
-                  <p className="text-[11px] text-slate-600 leading-relaxed">
+                  <p className="text-xs text-slate-600 leading-relaxed">
                     {congestion.congestionReason}
                   </p>
                 )}
@@ -410,7 +522,7 @@ export const SpotCard: React.FC<SpotCardProps> = ({
                 </div>
               )}
 
-              <div className="text-[11px] text-slate-500 leading-relaxed">
+              <div className="text-xs text-slate-500 leading-relaxed">
                 {localizedSpot.tags.map((tag: string, idx: number) => (
                   <span key={idx}>
                     #{tag}
@@ -471,61 +583,61 @@ export const SpotCard: React.FC<SpotCardProps> = ({
         {/* Booking Action CTA (Full-width when reservation is needed) */}
         {spot.requiresReservation ? (
           <div className="space-y-1.5">
-            {spot.reservationType === 'group_only' && (
-              <p className="text-[11px] font-bold text-sky-800 bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1 text-center">
-                {t.groupBookingHint || '※個人は予約不要（当日入場OK）／団体は要事前予約'}
-              </p>
+                {spot.reservationType === 'group_only' && (
+                  <p className="text-xs font-bold text-sky-800 bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1 text-center">
+                    {t.groupBookingHint}
+                  </p>
+                )}
+                <button
+                  id={`btn-book-spot-${spot.id}`}
+                  type="button"
+                  onClick={() => onBookSpot(localizedSpot)}
+                  className="w-full flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-500 hover:to-orange-500 text-slate-950 text-xs sm:text-sm font-extrabold shadow-sm hover:shadow transition-all cursor-pointer whitespace-nowrap"
+                >
+                  <CalendarCheck className="w-4 h-4 shrink-0" />
+                  <span>
+                    {spot.reservationType === 'group_only'
+                      ? t.bookGroupTicket
+                      : t.bookTicket}
+                  </span>
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                </button>
+              </div>
+            ) : (
+              <div className="text-xs text-slate-500 font-medium text-center pt-0.5">
+                {t.noBookingNeeded}
+              </div>
             )}
-            <button
-              id={`btn-book-spot-${spot.id}`}
-              type="button"
-              onClick={() => onBookSpot(localizedSpot)}
-              className="w-full flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-500 hover:to-orange-500 text-slate-950 text-xs font-extrabold shadow-sm hover:shadow transition-all cursor-pointer whitespace-nowrap"
-            >
-              <CalendarCheck className="w-4 h-4 shrink-0" />
-              <span>
-                {spot.reservationType === 'group_only'
-                  ? t.bookGroupTicket || '団体・事前予約する'
-                  : t.bookTicket}
-              </span>
-              <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-            </button>
           </div>
-        ) : (
-          <div className="text-[11px] text-slate-500 font-medium text-center pt-0.5">
-            {t.noBookingNeeded}
-          </div>
-        )}
-      </div>
 
-      {/* Full-size Clear Photo Lightbox Modal */}
-      {isPhotoPreviewOpen && spot.imageUrl && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
-          onClick={() => setIsPhotoPreviewOpen(false)}
-          role="dialog"
-          aria-modal="true"
-          aria-label={localizedSpot.name}
-        >
-          <div
-            className="relative max-w-3xl w-full bg-white text-slate-900 rounded-2xl overflow-hidden shadow-2xl border border-slate-200"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="relative bg-slate-950 flex items-center justify-center">
-              <img
-                src={spot.imageUrl}
-                alt={localizedSpot.name}
-                referrerPolicy="no-referrer"
-                className="w-full max-h-[70vh] object-contain"
-              />
-              <button
-                type="button"
-                onClick={() => setIsPhotoPreviewOpen(false)}
-                aria-label="閉じる"
-                className="absolute top-3 right-3 p-2 rounded-full bg-black/65 hover:bg-black/85 text-white border border-white/25 transition-colors cursor-pointer"
+          {/* Full-size Clear Photo Lightbox Modal */}
+          {isPhotoPreviewOpen && spot.imageUrl && (
+            <div
+              className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
+              onClick={() => setIsPhotoPreviewOpen(false)}
+              role="dialog"
+              aria-modal="true"
+              aria-label={localizedSpot.name}
+            >
+              <div
+                className="relative max-w-3xl w-full bg-white text-slate-900 rounded-2xl overflow-hidden shadow-2xl border border-slate-200"
+                onClick={(e) => e.stopPropagation()}
               >
-                <X className="w-5 h-5" />
-              </button>
+                <div className="relative bg-slate-950 flex items-center justify-center">
+                  <img
+                    src={spot.imageUrl}
+                    alt={localizedSpot.name}
+                    referrerPolicy="no-referrer"
+                    className="w-full max-h-[70vh] object-contain"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setIsPhotoPreviewOpen(false)}
+                    aria-label={av.common.close}
+                    className="absolute top-3 right-3 p-2 rounded-full bg-black/65 hover:bg-black/85 text-white border border-white/25 transition-colors cursor-pointer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
             </div>
             <div className="p-4 sm:p-5 bg-white space-y-1.5">
               <div className="flex items-center justify-between gap-2 flex-wrap">

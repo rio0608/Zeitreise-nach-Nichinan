@@ -9,8 +9,8 @@ import {
   TimeTheme,
 } from '../types';
 import {
-  START_LOCATION_PRESETS,
-  CURATED_PRESET_COURSES,
+  getLocalizedPresets,
+  getLocalizedCuratedCourses,
   generateSmartCourse,
   generateGoogleMapsRouteUrl,
   findNearestPreset,
@@ -38,7 +38,8 @@ import {
   Info,
 } from 'lucide-react';
 
-import { Language, getLocalizedSpot } from '../i18n/translations';
+import { Language, UI_TRANSLATIONS, getLocalizedSpot } from '../i18n/translations';
+import { getAppViewT, fmt } from '../i18n/appViewTranslations';
 import { SpotWeatherWidget } from './SpotWeatherWidget';
 
 interface CoursePlanViewProps {
@@ -59,19 +60,49 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
   currentTheme = 'day',
 }) => {
   const isNight = currentTheme === 'night';
+  const uiT = UI_TRANSLATIONS[currentLanguage] || UI_TRANSLATIONS.ja;
+  const av = getAppViewT(currentLanguage);
+  const localizedPresets = getLocalizedPresets(currentLanguage);
+  const localizedCuratedCourses = getLocalizedCuratedCourses(currentLanguage);
+
   // Generator Inputs
   const [startLocationId, setStartLocationId] = useState<StartLocationId>('miyazaki_airport');
   const [gpsCoords, setGpsCoords] = useState<{ latitude: number; longitude: number } | null>(null);
-  const [gpsStatus, setGpsStatus] = useState<string>('');
+  const [gpsNotice, setGpsNotice] = useState<
+    | { kind: 'notSupported' | 'acquiring' | 'denied' | 'failed' }
+    | { kind: 'found'; presetId: StartLocationId; distanceKm: number }
+    | null
+  >(null);
   const [isGettingGps, setIsGettingGps] = useState<boolean>(false);
 
   const [duration, setDuration] = useState<TripDuration>('full_day');
   const [transport, setTransport] = useState<TransportMode>('car');
   const [preferences, setPreferences] = useState<TripPreference[]>(['scenic', 'gourmet']);
 
-  // Selected Active Course (Defaults to Classic 1-Day Course)
-  const [activeCourse, setActiveCourse] = useState<ModelCourse>(CURATED_PRESET_COURSES[0]);
-  const [selectedCuratedId, setSelectedCuratedId] = useState<string>(CURATED_PRESET_COURSES[0].id);
+  // Track which preset or custom config is active so switching language translates live
+  const [selectedCuratedId, setSelectedCuratedId] = useState<string>(
+    localizedCuratedCourses[0]?.id || 'course-nichinan-classic-1day'
+  );
+  const [generatedParams, setGeneratedParams] = useState<{
+    startLocationId: StartLocationId;
+    gpsCoords?: { latitude: number; longitude: number };
+    duration: TripDuration;
+    transport: TransportMode;
+    preferences: TripPreference[];
+  } | null>(null);
+
+  const activeCourse: ModelCourse = selectedCuratedId
+    ? localizedCuratedCourses.find((c) => c.id === selectedCuratedId) || localizedCuratedCourses[0]
+    : generateSmartCourse({
+        ...(generatedParams || {
+          startLocationId,
+          gpsCoords: startLocationId === 'current_gps' && gpsCoords ? gpsCoords : undefined,
+          duration,
+          transport,
+          preferences,
+        }),
+        lang: currentLanguage,
+      });
 
   // Copy notification state
   const [isCopied, setIsCopied] = useState<boolean>(false);
@@ -99,12 +130,12 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
   // GPS Geolocation Handler
   const handleGetGpsLocation = () => {
     if (!navigator.geolocation) {
-      setGpsStatus('お使いのブラウザは位置情報に対応していません。');
+      setGpsNotice({ kind: 'notSupported' });
       return;
     }
 
     setIsGettingGps(true);
-    setGpsStatus('現在地（GPS）を取得中...');
+    setGpsNotice({ kind: 'acquiring' });
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
@@ -112,27 +143,29 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
         setGpsCoords(coords);
         setStartLocationId('current_gps');
 
-        const { preset, distanceKm } = findNearestPreset(coords.latitude, coords.longitude);
-        setGpsStatus(`現在地を検出しました（最寄エリア: ${preset.shortLabel} / 直線約${distanceKm}km）`);
+        const { preset, distanceKm } = findNearestPreset(
+          coords.latitude,
+          coords.longitude,
+          currentLanguage
+        );
+        setGpsNotice({ kind: 'found', presetId: preset.id, distanceKm });
         setIsGettingGps(false);
 
-        // Auto-generate course from GPS immediately
-        const newCourse = generateSmartCourse({
+        setGeneratedParams({
           startLocationId: 'current_gps',
           gpsCoords: coords,
           duration,
           transport,
           preferences,
         });
-        setActiveCourse(newCourse);
         setSelectedCuratedId('');
       },
       (err) => {
         setIsGettingGps(false);
         if (err.code === err.PERMISSION_DENIED) {
-          setGpsStatus('位置情報の利用が許可されませんでした。下の候補から出発地を選択してください。');
+          setGpsNotice({ kind: 'denied' });
         } else {
-          setGpsStatus('位置情報の取得に失敗しました。下の候補から出発地を選択してください。');
+          setGpsNotice({ kind: 'failed' });
         }
       },
       { timeout: 10000, enableHighAccuracy: true }
@@ -141,14 +174,13 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
 
   // Generate Smart Course Button Handler
   const handleGenerateCourse = () => {
-    const newCourse = generateSmartCourse({
+    setGeneratedParams({
       startLocationId,
       gpsCoords: startLocationId === 'current_gps' && gpsCoords ? gpsCoords : undefined,
       duration,
       transport,
       preferences,
     });
-    setActiveCourse(newCourse);
     setSelectedCuratedId('');
 
     // Smooth scroll down to course result
@@ -159,25 +191,33 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
 
   // Select Curated Preset
   const handleSelectCuratedPreset = (course: ModelCourse) => {
-    setActiveCourse(course);
     setSelectedCuratedId(course.id);
+    setGeneratedParams(null);
   };
 
   // Copy Itinerary Text
   const handleCopyItinerary = () => {
     const lines = [
-      `【日南観光モデルコース】${activeCourse.title}`,
-      `所要時間: ${activeCourse.estimatedTotalHours} | 移動距離: 約${activeCourse.totalDistanceKm}km | 推奨: ${activeCourse.recommendedTransport}`,
-      `コース概要: ${activeCourse.catchphrase}`,
+      fmt(av.course.copyTemplate.header, { title: activeCourse.title }),
+      fmt(av.course.copyTemplate.summary, {
+        hours: activeCourse.estimatedTotalHours,
+        km: activeCourse.totalDistanceKm,
+        transport: activeCourse.recommendedTransport,
+      }),
+      fmt(av.course.copyTemplate.overview, { catchphrase: activeCourse.catchphrase }),
       '',
-      '■ タイムスケジュール:',
+      av.course.copyTemplate.scheduleTitle,
       ...activeCourse.steps.map((step, idx) => {
-        const s = spots.find((spot) => spot.id === step.spotId);
-        return `${idx + 1}. [${step.timeSlot}] ${s?.name || step.spotId} (${s?.area})\n   - ${step.activityNote}\n   - ${step.transferNoteBefore || ''}`;
+        const rawSpot = spots.find((spot) => spot.id === step.spotId);
+        const s = rawSpot ? getLocalizedSpot(rawSpot, currentLanguage) : null;
+        return `${idx + 1}. [${step.timeSlot}] ${s?.name || step.spotId} (${s?.area || ''})\n   - ${step.activityNote}\n   - ${step.transferNoteBefore || ''}`;
       }),
       '',
-      `Googleマップルート: ${generateGoogleMapsRouteUrl(activeCourse.startLocationName, activeCourse.steps.map((s) => s.spotId))}`,
-      '#ときめぐり日南 #日南観光 #宮崎旅行',
+      `${av.course.copyTemplate.mapUrlLabel} ${generateGoogleMapsRouteUrl(
+        activeCourse.startLocationName,
+        activeCourse.steps.map((s) => s.spotId)
+      )}`,
+      av.course.copyTemplate.hashtags,
     ];
 
     navigator.clipboard.writeText(lines.join('\n'));
@@ -187,6 +227,23 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
 
   // Spot lookup helper
   const getSpot = (spotId: string) => spots.find((s) => s.id === spotId);
+
+  const gpsStatusText = !gpsNotice
+    ? ''
+    : gpsNotice.kind === 'notSupported'
+    ? av.course.gpsNotSupported
+    : gpsNotice.kind === 'acquiring'
+    ? av.course.gpsAcquiring
+    : gpsNotice.kind === 'denied'
+    ? av.course.gpsDenied
+    : gpsNotice.kind === 'failed'
+    ? av.course.gpsFailed
+    : fmt(av.course.gpsFound, {
+        label:
+          localizedPresets.find((p) => p.id === gpsNotice.presetId)?.shortLabel ||
+          localizedPresets[0].shortLabel,
+        dist: gpsNotice.distanceKm,
+      });
 
   return (
     <div className="space-y-6 pb-20">
@@ -201,11 +258,11 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
           <span className="w-5 h-5 rounded-full bg-sky-600 text-white flex items-center justify-center shrink-0">
             <ChevronLeft className="w-3.5 h-3.5 stroke-[2.75]" />
           </span>
-          <span>観光スポット一覧へ戻る</span>
+          <span>{av.common.backToList}</span>
         </button>
 
         <span className="text-[11px] font-bold text-amber-900 bg-amber-100 px-2.5 py-1 rounded-full border border-amber-300 shadow-xs">
-          🗺️ 日南モデルコース自動提案
+          {av.course.badge}
         </span>
       </div>
 
@@ -215,13 +272,13 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
         <div className="relative z-10 max-w-2xl space-y-2">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/85 backdrop-blur-md text-amber-900 text-xs font-bold border border-amber-300">
             <Sparkles className="w-3.5 h-3.5 text-orange-500" />
-            <span>現在地＆好みから最短・最適ルートを即時作成</span>
+            <span>{av.course.heroPill}</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight leading-tight text-slate-950">
-            日南 観光モデルコース自動提案
+            {av.course.heroTitle}
           </h1>
           <p className="text-xs sm:text-sm text-slate-800 leading-relaxed font-medium">
-            現在地や出発場所、滞在時間、旅のテーマを選ぶだけで、日南の絶景・名物グルメ・歴史スポットをスムーズに巡るあなただけのモデルコースを瞬時に組み立てます。
+            {av.course.heroSubtitle}
           </p>
         </div>
       </div>
@@ -233,10 +290,10 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
         <div className="border-b border-slate-100 pb-3">
           <h2 className="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
             <Compass className="w-5 h-5 text-sky-600" />
-            <span>あなたの条件を入力してコースを生成</span>
+            <span>{av.course.formTitle}</span>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            現在地やお好みに合わせてカスタマイズできます
+            {av.course.formSubtitle}
           </p>
         </div>
 
@@ -247,7 +304,7 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
               <span className="w-5 h-5 rounded-full bg-sky-100 text-sky-800 text-[11px] font-black flex items-center justify-center">
                 1
               </span>
-              <span>出発地 または 現在地</span>
+              <span>{av.course.step1Departure}</span>
             </label>
 
             {/* GPS Button */}
@@ -258,18 +315,18 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-bold border border-sky-200 transition-colors shadow-xs disabled:opacity-50"
             >
               <Navigation className={`w-3.5 h-3.5 text-sky-600 ${isGettingGps ? 'animate-spin' : ''}`} />
-              <span>{isGettingGps ? '位置取得中...' : '📍 現在地（GPS）から探す'}</span>
+              <span>{isGettingGps ? av.course.gpsBtnLoading : av.course.gpsBtnIdle}</span>
             </button>
           </div>
 
-          {gpsStatus && (
+          {gpsStatusText && (
             <p className="text-xs text-sky-700 bg-sky-50/80 p-2 rounded-xl border border-sky-100 font-medium">
-              {gpsStatus}
+              {gpsStatusText}
             </p>
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-            {START_LOCATION_PRESETS.map((preset) => {
+            {localizedPresets.map((preset) => {
               const isSelected = startLocationId === preset.id;
               return (
                 <button
@@ -303,14 +360,16 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
               <span className="w-5 h-5 rounded-full bg-sky-100 text-sky-800 text-[11px] font-black flex items-center justify-center">
                 2
               </span>
-              <span>滞在時間・ボリューム</span>
+              <span>{av.course.step2Duration}</span>
             </label>
             <div className="grid grid-cols-3 gap-2">
-              {[
-                { id: 'half_day', label: '半日', desc: '約3〜4時間' },
-                { id: 'full_day', label: '1日満喫', desc: '約6〜8時間' },
-                { id: 'night_stay', label: '夕景〜夜', desc: '星空＆夜温泉' },
-              ].map((item) => (
+              {(
+                [
+                  { id: 'half_day', ...av.course.durations.half_day },
+                  { id: 'full_day', ...av.course.durations.full_day },
+                  { id: 'night_stay', ...av.course.durations.night_stay },
+                ] as const
+              ).map((item) => (
                 <button
                   key={item.id}
                   type="button"
@@ -321,8 +380,8 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
                       : 'border-slate-200 hover:border-slate-300 bg-white'
                   }`}
                 >
-                  <p className="text-xs font-bold text-slate-900">{item.label}</p>
-                  <p className="text-[10px] text-slate-500 mt-0.5">{item.desc}</p>
+                  <p className="text-xs sm:text-sm text-slate-900 font-bold">{item.label}</p>
+                  <p className="text-xs text-slate-500 mt-0.5">{item.desc}</p>
                 </button>
               ))}
             </div>
@@ -334,13 +393,13 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
               <span className="w-5 h-5 rounded-full bg-sky-100 text-sky-800 text-[11px] font-black flex items-center justify-center">
                 3
               </span>
-              <span>移動手段</span>
+              <span>{av.course.step3Transport}</span>
             </label>
             <div className="grid grid-cols-3 gap-2">
               {[
-                { id: 'car', label: 'レンタカー・車', icon: Car },
-                { id: 'bus', label: 'バス・公共交通', icon: Bus },
-                { id: 'bicycle', label: '自転車・E-Bike', icon: Bike },
+                { id: 'car', label: av.course.transports.car, icon: Car },
+                { id: 'bus', label: av.course.transports.bus, icon: Bus },
+                { id: 'bicycle', label: av.course.transports.bicycle, icon: Bike },
               ].map((item) => {
                 const Icon = item.icon;
                 const isSelected = transport === item.id;
@@ -370,17 +429,19 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
             <span className="w-5 h-5 rounded-full bg-sky-100 text-sky-800 text-[11px] font-black flex items-center justify-center">
               4
             </span>
-            <span>旅の好み・楽しみたいこと（複数選択可）</span>
+            <span>{av.course.step4Preferences}</span>
           </label>
           <div className="flex flex-wrap gap-2">
-            {[
-              { id: 'scenic', label: '🌊 絶景オーシャンビュー＆モアイ' },
-              { id: 'historic', label: '🏯 九州の小京都・歴史と武家屋敷' },
-              { id: 'gourmet', label: '🐟 一本釣りカツオ＆名物グルメ' },
-              { id: 'night_stars', label: '🌙 夕景サンセット＆星空露天風呂' },
-              { id: 'activity', label: '🛶 クリアSUP＆猪八重渓谷森林浴' },
-              { id: 'family', label: '👨‍👩‍👧‍👦 ファミリー・子どもと楽しむ' },
-            ].map((theme) => {
+            {(
+              [
+                { id: 'scenic', label: av.course.preferences.scenic },
+                { id: 'historic', label: av.course.preferences.historic },
+                { id: 'gourmet', label: av.course.preferences.gourmet },
+                { id: 'night_stars', label: av.course.preferences.night_stars },
+                { id: 'activity', label: av.course.preferences.activity },
+                { id: 'family', label: av.course.preferences.family },
+              ] as const
+            ).map((theme) => {
               const isSelected = preferences.includes(theme.id as TripPreference);
               return (
                 <button
@@ -408,7 +469,7 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
             className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-sky-600 via-teal-600 to-amber-500 hover:from-sky-700 hover:to-amber-600 text-white font-extrabold text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 group cursor-pointer"
           >
             <Sparkles className="w-4 h-4 text-amber-200 animate-pulse" />
-            <span>この条件であなただけのモデルコースを自動生成</span>
+            <span>{av.course.generateBtn}</span>
             <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
           </button>
         </div>
@@ -424,17 +485,17 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
               isNight ? 'text-white' : 'text-slate-900'
             }`}
           >
-            <span>✨ 定番＆おすすめのモデルコースから選ぶ</span>
+            <span>{av.course.curatedHeading}</span>
           </h2>
           <span
             className={`text-xs font-medium ${isNight ? 'text-slate-300' : 'text-slate-500'}`}
           >
-            全4コース
+            {av.course.curatedCount}
           </span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {CURATED_PRESET_COURSES.map((course) => {
+          {localizedCuratedCourses.map((course) => {
             const isSelected = selectedCuratedId === course.id;
             return (
               <button
@@ -448,24 +509,24 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
                 }`}
               >
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-1 text-[11px] font-bold">
+                  <div className="flex items-center justify-between gap-1 text-xs font-bold">
                     <span className="text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded-md">
                       {course.durationLabel}
                     </span>
                     <span className="text-slate-500 font-medium">{course.estimatedTotalHours}</span>
                   </div>
-                  <h3 className="text-xs font-bold text-slate-900 leading-snug line-clamp-2">
+                  <h3 className="text-xs sm:text-sm font-bold text-slate-900 leading-snug line-clamp-2">
                     {course.title}
                   </h3>
-                  <p className="text-[11px] text-slate-500 line-clamp-2 leading-relaxed">
+                  <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">
                     {course.catchphrase}
                   </p>
                 </div>
 
-                <div className="pt-3 mt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-600 font-medium">
+                <div className="pt-3 mt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600 font-medium">
                   <span>{course.recommendedTransport}</span>
                   <span className="text-sky-700 font-bold flex items-center gap-0.5">
-                    表示 <ChevronRight className="w-3 h-3" />
+                    {av.course.curatedViewBtn} <ChevronRight className="w-3.5 h-3.5" />
                   </span>
                 </div>
               </button>
@@ -490,7 +551,7 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
               </span>
               <span className="text-xs font-bold text-slate-600 flex items-center gap-1">
                 <MapPin className="w-3.5 h-3.5 text-sky-600" />
-                出発: {activeCourse.startLocationName}
+                {av.course.departurePrefix} {activeCourse.startLocationName}
               </span>
             </div>
 
@@ -500,10 +561,10 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
                 type="button"
                 onClick={handleCopyItinerary}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors"
-                title="旅程テキストをクリップボードにコピー"
+                title={av.course.copyTitle}
               >
                 {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-600" />}
-                <span>{isCopied ? 'コピー完了！' : '旅程をコピー'}</span>
+                <span>{isCopied ? av.course.copiedBtn : av.course.copyBtn}</span>
               </button>
 
               <a
@@ -516,7 +577,7 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold shadow-xs transition-colors"
               >
                 <Navigation className="w-3.5 h-3.5" />
-                <span>Googleマップで全ルート開く</span>
+                <span>{av.course.openGoogleMapsRoute}</span>
                 <ExternalLink className="w-3 h-3" />
               </a>
             </div>
@@ -534,24 +595,26 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
             <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100 flex items-center gap-2.5">
               <Clock className="w-4 h-4 text-sky-600 shrink-0" />
               <div>
-                <span className="text-[10px] text-slate-400 font-semibold block">想定所要時間</span>
-                <span className="text-xs font-black text-slate-900">{activeCourse.estimatedTotalHours}</span>
+                <span className="text-xs text-slate-500 font-semibold block">{av.course.metricDuration}</span>
+                <span className="text-xs sm:text-sm font-black text-slate-900">{activeCourse.estimatedTotalHours}</span>
               </div>
             </div>
 
             <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100 flex items-center gap-2.5">
               <Navigation className="w-4 h-4 text-emerald-600 shrink-0" />
               <div>
-                <span className="text-[10px] text-slate-400 font-semibold block">総移動距離</span>
-                <span className="text-xs font-black text-slate-900">約 {activeCourse.totalDistanceKm} km</span>
+                <span className="text-xs text-slate-500 font-semibold block">{av.course.metricDistance}</span>
+                <span className="text-xs sm:text-sm font-black text-slate-900">
+                  {fmt(av.course.approxDistanceKm, { km: activeCourse.totalDistanceKm })}
+                </span>
               </div>
             </div>
 
             <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100 flex items-center gap-2.5">
               <Car className="w-4 h-4 text-amber-600 shrink-0" />
               <div>
-                <span className="text-[10px] text-slate-400 font-semibold block">推奨移動</span>
-                <span className="text-xs font-black text-slate-900 truncate block max-w-[110px]">
+                <span className="text-xs text-slate-500 font-semibold block">{av.course.metricTransport}</span>
+                <span className="text-xs sm:text-sm font-black text-slate-900 truncate block max-w-[110px]">
                   {activeCourse.recommendedTransport}
                 </span>
               </div>
@@ -560,8 +623,8 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
             <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100 flex items-center gap-2.5">
               <CalendarCheck className="w-4 h-4 text-teal-600 shrink-0" />
               <div>
-                <span className="text-[10px] text-slate-400 font-semibold block">概算予算 / 大人</span>
-                <span className="text-xs font-black text-slate-900">
+                <span className="text-xs text-slate-500 font-semibold block">{av.course.metricBudget}</span>
+                <span className="text-xs sm:text-sm font-black text-slate-900">
                   ¥{activeCourse.estimatedBudgetAdult.toLocaleString()}〜
                 </span>
               </div>
@@ -572,7 +635,7 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
         {/* STEP-BY-STEP INTERACTIVE TIMELINE */}
         <div className="space-y-4">
           <h3 className="text-sm sm:text-base font-black text-slate-900 flex items-center gap-2">
-            <span>🗺️ スポット巡回タイムスケジュール＆見どころ</span>
+            <span>{av.course.timelineHeading}</span>
           </h3>
 
           <div className="relative pl-6 sm:pl-8 space-y-6 before:absolute before:left-3 sm:before:left-4 before:top-3 before:bottom-3 before:w-0.5 before:bg-slate-200">
@@ -590,8 +653,8 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
 
                   {/* Transfer Note Before */}
                   {step.transferNoteBefore && (
-                    <div className="text-[11px] font-medium text-slate-500 bg-slate-50 px-3 py-1 rounded-lg border border-slate-100 inline-flex items-center gap-1.5">
-                      <Car className="w-3 h-3 text-slate-400" />
+                    <div className="text-xs font-medium text-slate-600 bg-slate-50 px-3 py-1 rounded-lg border border-slate-100 inline-flex items-center gap-1.5">
+                      <Car className="w-3.5 h-3.5 text-slate-400" />
                       <span>{step.transferNoteBefore}</span>
                     </div>
                   )}
@@ -614,7 +677,7 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
                           </div>
                         )}
                         <div className="absolute top-2 left-2">
-                          <span className="text-[10px] font-bold text-white bg-black/60 px-2 py-0.5 rounded backdrop-blur-xs">
+                          <span className="text-xs font-bold text-white bg-black/60 px-2 py-0.5 rounded backdrop-blur-xs">
                             {spot.categoryLabel}
                           </span>
                         </div>
@@ -625,16 +688,19 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
                         <div className="space-y-1">
                           <div className="flex items-center justify-between gap-2 flex-wrap">
                             <span className="text-xs font-black text-sky-800 bg-sky-50 px-2.5 py-0.5 rounded-md border border-sky-200">
-                              ⏱️ 滞在目安: {step.timeSlot}（約{step.durationMinutes}分）
+                              {fmt(av.course.stayEstPrefix, {
+                                slot: step.timeSlot,
+                                mins: step.durationMinutes,
+                              })}
                             </span>
                             <span className="text-xs text-slate-500 flex items-center gap-1">
-                              <MapPin className="w-3 h-3 text-slate-400" />
+                              <MapPin className="w-3.5 h-3.5 text-slate-400" />
                               {spot.area}
                             </span>
                           </div>
 
-                          <h4 className="text-base font-bold text-slate-900 mt-1">{spot.name}</h4>
-                          <p className="text-xs text-slate-600 leading-relaxed font-medium">
+                          <h4 className="text-base sm:text-lg font-bold text-slate-900 mt-1">{spot.name}</h4>
+                          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed font-medium">
                             {step.activityNote}
                           </p>
                         </div>
@@ -652,7 +718,7 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
                             rel="noopener noreferrer"
                             className="text-xs text-slate-500 hover:text-sky-700 font-medium flex items-center gap-1"
                           >
-                            <span>地図で開く</span>
+                            <span>{av.common.openInMap}</span>
                             <ExternalLink className="w-3 h-3" />
                           </a>
 
@@ -666,8 +732,8 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
                                 <CalendarCheck className="w-3.5 h-3.5" />
                                 <span>
                                   {spot.reservationType === 'group_only'
-                                    ? '団体・事前予約へ（個人不要）'
-                                    : '事前予約へ進む'}
+                                    ? av.course.groupBookBtn
+                                    : av.course.bookProceedBtn}
                                 </span>
                               </button>
                             )}
@@ -686,18 +752,12 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
         <div className="bg-sky-50/60 rounded-2xl p-4 sm:p-5 border border-sky-100 space-y-2">
           <h4 className="text-xs font-bold text-sky-900 flex items-center gap-1.5">
             <Info className="w-4 h-4 text-sky-600" />
-            <span>日南めぐりのポイント・ドライブのアドバイス</span>
+            <span>{av.course.tipsTitle}</span>
           </h4>
           <ul className="text-xs text-slate-600 space-y-1 list-disc list-inside leading-relaxed">
-            <li>
-              日南海岸（国道220号）は南国らしいパームツリーとオーシャンビューが続く絶景ロードです。道の駅なんごうやサンメッセでの休憩がおすすめ。
-            </li>
-            <li>
-              「鵜戸神宮」の参拝時は石段や海岸沿いを歩くため、歩きやすい靴でのご来場が推奨されます。
-            </li>
-            <li>
-              夕方以降は「油津赤レンガ館」のライトアップや「南郷・海辺の星空温泉」でゆったり疲れを癒やすのが日南ならではの過ごし方です。
-            </li>
+            {av.course.tips.map((tip, idx) => (
+              <li key={idx}>{tip}</li>
+            ))}
           </ul>
         </div>
       </section>

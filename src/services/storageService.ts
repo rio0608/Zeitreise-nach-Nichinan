@@ -1,4 +1,10 @@
-import { NichinanSpot, OperationInfo, Reservation, CongestionLevel } from '../types';
+import {
+  NichinanSpot,
+  OperationInfo,
+  Reservation,
+  CongestionLevel,
+  ManualOperatingOverride,
+} from '../types';
 import { initialOperationInfo, nichinanSpotsData, sampleReservations } from '../data/initialData';
 
 const OPERATION_STORAGE_KEY = 'nichinan_trip_operation_v2';
@@ -6,6 +12,7 @@ const RESERVATIONS_STORAGE_KEY = 'nichinan_trip_reservations_v2';
 const MY_RESERVATIONS_KEY = 'nichinan_trip_my_reservations_v2';
 const SPOTS_STORAGE_KEY = 'nichinan_trip_spots_v2';
 const FAVORITES_STORAGE_KEY = 'nichinan_trip_favorites_v1';
+const SPOT_STATUS_OVERRIDES_KEY = 'nichinan_trip_spot_status_overrides_v1';
 
 export const storageService = {
   getOperationInfo(): OperationInfo {
@@ -223,5 +230,40 @@ export const storageService = {
       // ignore
     }
     return updated;
+  },
+
+  getSpotStatusOverrides(): Record<string, ManualOperatingOverride> {
+    try {
+      const data = localStorage.getItem(SPOT_STATUS_OVERRIDES_KEY);
+      if (data) {
+        const parsed = JSON.parse(data);
+        if (parsed && typeof parsed === 'object') {
+          return parsed;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return {};
+  },
+
+  getSpotStatusOverride(spotId: string): ManualOperatingOverride {
+    const map = this.getSpotStatusOverrides();
+    return map[spotId] || 'auto';
+  },
+
+  updateSpotStatusOverride(spotId: string, override: ManualOperatingOverride): void {
+    const map = this.getSpotStatusOverrides();
+    if (override === 'auto') {
+      delete map[spotId];
+    } else {
+      map[spotId] = override;
+    }
+    try {
+      localStorage.setItem(SPOT_STATUS_OVERRIDES_KEY, JSON.stringify(map));
+      window.dispatchEvent(new CustomEvent('nichinan_data_update'));
+    } catch {
+      // ignore
+    }
   },
 };

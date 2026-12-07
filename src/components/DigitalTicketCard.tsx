@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Reservation } from '../types';
 import { CheckCircle2, Clock, Users, Sparkles, AlertCircle, Maximize2, Ticket, Trash2 } from 'lucide-react';
+import { Language, getSpotTranslation } from '../i18n/translations';
+import { getAppViewT, fmt } from '../i18n/appViewTranslations';
 
 interface DigitalTicketCardProps {
   reservation: Reservation;
@@ -9,6 +11,7 @@ interface DigitalTicketCardProps {
   onMarkAsUsed?: () => void;
   onDelete?: () => void;
   showAdminAction?: boolean;
+  currentLanguage?: Language;
 }
 
 export const DigitalTicketCard: React.FC<DigitalTicketCardProps> = ({
@@ -17,8 +20,15 @@ export const DigitalTicketCard: React.FC<DigitalTicketCardProps> = ({
   onMarkAsUsed,
   onDelete,
   showAdminAction = false,
+  currentLanguage = 'ja',
 }) => {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const av = getAppViewT(currentLanguage);
+  const displaySpotName =
+    getSpotTranslation(reservation.spotId, currentLanguage)?.name || reservation.spotName;
+  const formattedCustomer = av.common.honorific
+    ? `${reservation.customerName} ${av.common.honorific}`
+    : reservation.customerName;
 
   useEffect(() => {
     // Generate QR payload containing complete ticket & payment details
@@ -76,16 +86,16 @@ export const DigitalTicketCard: React.FC<DigitalTicketCardProps> = ({
             : 'bg-gradient-to-r from-sky-600 to-teal-600 text-white'
         }`}
       >
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center font-bold text-base shadow-inner">
+        <div className="flex items-center gap-2.5 min-w-0 pr-2">
+          <div className="w-9 h-9 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center font-bold text-base shadow-inner shrink-0">
             <Ticket className="w-5 h-5 text-amber-300" />
           </div>
-          <div>
-            <div className="text-[10px] font-medium tracking-wide uppercase opacity-90">
-              ときめぐり日南 デジタル利用・入場パス
+          <div className="min-w-0">
+            <div className="text-[10px] font-medium tracking-wide uppercase opacity-90 truncate">
+              {av.ticket.cardHeaderSubtitle}
             </div>
             <div className="text-base font-black tracking-tight line-clamp-1">
-              {reservation.spotName}
+              {displaySpotName}
             </div>
           </div>
         </div>
@@ -98,7 +108,7 @@ export const DigitalTicketCard: React.FC<DigitalTicketCardProps> = ({
                 : 'bg-emerald-400 text-slate-950 shadow-sm'
             }`}
           >
-            {isUsed ? '利用済' : '✓ 有効（受付待機中）'}
+            {isUsed ? av.ticket.statusUsed : av.ticket.statusValid}
           </span>
           <div className="text-[10px] font-mono mt-1 opacity-90">{reservation.ticketNumber}</div>
         </div>
@@ -112,20 +122,22 @@ export const DigitalTicketCard: React.FC<DigitalTicketCardProps> = ({
             {qrDataUrl ? (
               <img
                 src={qrDataUrl}
-                alt="入場用QRコード"
+                alt={av.ticket.qrAlt}
                 className={`w-44 h-44 object-contain ${isUsed ? 'opacity-25 grayscale' : ''}`}
               />
             ) : (
               <div className="w-44 h-44 flex items-center justify-center text-xs text-slate-400">
-                QRコード生成中...
+                {av.ticket.qrLoading}
               </div>
             )}
 
             {isUsed && (
               <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/80 backdrop-blur-xs rounded-2xl">
                 <CheckCircle2 className="w-12 h-12 text-emerald-600 mb-1" />
-                <span className="text-sm font-bold text-slate-800">利用・入場完了</span>
-                <span className="text-[11px] text-slate-500">{reservation.usedAt || '受付済'}</span>
+                <span className="text-sm font-bold text-slate-800">{av.ticket.checkedInTitle}</span>
+                <span className="text-[11px] text-slate-500">
+                  {reservation.usedAt || av.ticket.checkedInFallback}
+                </span>
               </div>
             )}
 
@@ -133,8 +145,9 @@ export const DigitalTicketCard: React.FC<DigitalTicketCardProps> = ({
               <button
                 id={`btn-expand-qr-${reservation.id}`}
                 onClick={onOpenFullscreen}
-                className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-slate-900/80 text-white hover:bg-slate-900 transition-colors shadow"
-                title="QRコードを拡大表示"
+                className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-slate-900/80 text-white hover:bg-slate-900 transition-colors shadow cursor-pointer"
+                title={av.ticket.expandQrTitle}
+                aria-label={av.ticket.expandQrTitle}
               >
                 <Maximize2 className="w-4 h-4" />
               </button>
@@ -142,9 +155,7 @@ export const DigitalTicketCard: React.FC<DigitalTicketCardProps> = ({
           </div>
 
           <p className="mt-2.5 text-xs text-slate-500 font-medium">
-            {isUsed
-              ? 'このチケットは利用済みです'
-              : '施設の受付・窓口でスタッフにこちらのQRコードをご提示ください'}
+            {isUsed ? av.ticket.qrUsedHint : av.ticket.qrPresentHint}
           </p>
         </div>
 
@@ -160,7 +171,7 @@ export const DigitalTicketCard: React.FC<DigitalTicketCardProps> = ({
           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <span className="text-slate-500 flex items-center gap-1.5 text-xs">
               <Clock className="w-4 h-4 text-sky-500" />
-              利用日時
+              {av.ticket.dateLabel}
             </span>
             <span className="font-bold text-slate-800 text-xs sm:text-sm">
               {reservation.date} / {reservation.timeRange}
@@ -170,12 +181,17 @@ export const DigitalTicketCard: React.FC<DigitalTicketCardProps> = ({
           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <span className="text-slate-500 flex items-center gap-1.5 text-xs">
               <Users className="w-4 h-4 text-sky-500" />
-              人数
+              {av.ticket.guestsLabel}
             </span>
             <span className="font-bold text-slate-800 text-xs sm:text-sm">
-              大人 {reservation.adultCount}名
-              {reservation.childCount > 0 && ` / 小人 ${reservation.childCount}名`}
-              （計 {reservation.adultCount + reservation.childCount}名）
+              {fmt(av.ticket.guestsSummary, {
+                adults: reservation.adultCount,
+                childrenPart:
+                  reservation.childCount > 0
+                    ? fmt(av.ticket.guestsChildPart, { count: reservation.childCount })
+                    : '',
+                total: reservation.adultCount + reservation.childCount,
+              })}
             </span>
           </div>
 
@@ -183,7 +199,7 @@ export const DigitalTicketCard: React.FC<DigitalTicketCardProps> = ({
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <span className="text-slate-500 flex items-center gap-1.5 text-xs">
                 <Sparkles className="w-4 h-4 text-amber-500" />
-                選択プラン・特典
+                {av.ticket.optionsLabel}
               </span>
               <span className="font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded text-xs truncate max-w-[200px]">
                 {reservation.selectedOption}
@@ -192,14 +208,14 @@ export const DigitalTicketCard: React.FC<DigitalTicketCardProps> = ({
           )}
 
           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-            <span className="text-slate-500 text-xs">ご予約者様</span>
+            <span className="text-slate-500 text-xs">{av.ticket.customerLabel}</span>
             <span className="font-medium text-slate-800 text-xs sm:text-sm">
-              {reservation.customerName} 様
+              {formattedCustomer}
             </span>
           </div>
 
           <div className="flex items-center justify-between">
-            <span className="text-slate-500 text-xs">お支払額（税込）</span>
+            <span className="text-slate-500 text-xs">{av.ticket.amountLabel}</span>
             <span className="font-bold text-base text-slate-900">
               ¥{reservation.totalAmount.toLocaleString()}
             </span>
@@ -210,10 +226,8 @@ export const DigitalTicketCard: React.FC<DigitalTicketCardProps> = ({
         <div className="mt-4 p-3 rounded-xl bg-sky-50 border border-sky-100 text-[11px] text-sky-900 flex items-start gap-2">
           <AlertCircle className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
           <div>
-            <p className="font-medium">受付時のお願い</p>
-            <p className="text-sky-700 mt-0.5">
-              スムーズな読み取りのため、画面の明るさを上げて受付スタッフへご提示ください。
-            </p>
+            <p className="font-medium">{av.ticket.staffNoteTitle}</p>
+            <p className="text-sky-700 mt-0.5">{av.ticket.staffNoteDesc}</p>
           </div>
         </div>
 
@@ -222,10 +236,10 @@ export const DigitalTicketCard: React.FC<DigitalTicketCardProps> = ({
           <button
             id={`btn-admin-mark-used-${reservation.id}`}
             onClick={onMarkAsUsed}
-            className="w-full mt-4 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-md transition-colors text-xs flex items-center justify-center gap-2"
+            className="w-full mt-4 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-md transition-colors text-xs flex items-center justify-center gap-2 cursor-pointer"
           >
             <CheckCircle2 className="w-4 h-4" />
-            スタッフ操作：受付完了（QRコード読取済みにする）
+            {av.ticket.adminMarkUsedBtn}
           </button>
         )}
 
@@ -239,7 +253,7 @@ export const DigitalTicketCard: React.FC<DigitalTicketCardProps> = ({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 hover:text-rose-700 border border-rose-200 font-bold text-xs transition-colors cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>このチケットを削除</span>
+              <span>{av.ticket.deleteTicketBtn}</span>
             </button>
           </div>
         )}
@@ -247,3 +261,4 @@ export const DigitalTicketCard: React.FC<DigitalTicketCardProps> = ({
     </div>
   );
 };
+

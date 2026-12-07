@@ -16,27 +16,25 @@ import {
   ArrowLeft,
   Receipt,
 } from 'lucide-react';
+import { Language, getSpotTranslation } from '../i18n/translations';
+import { getAppViewT, fmt } from '../i18n/appViewTranslations';
 
 interface QrScannerModalProps {
   isOpen: boolean;
   onClose: () => void;
   onScanSuccess: (reservation: Reservation) => void;
   reservations: Reservation[];
+  currentLanguage?: Language;
 }
 
 type ScannerPhase = 'scan' | 'payment' | 'paid';
-
-const PAYMENT_METHOD_LABELS: Record<Reservation['paymentMethod'], string> = {
-  paypay: 'PayPay / QR決済',
-  credit_card: 'クレジットカード',
-  local_pay: '現金・現地窓口払い',
-};
 
 export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   isOpen,
   onClose,
   onScanSuccess,
   reservations,
+  currentLanguage = 'ja',
 }) => {
   const [manualCode, setManualCode] = useState<string>('');
   const [modalPhase, setModalPhase] = useState<ScannerPhase>('scan');
@@ -55,6 +53,20 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   const streamRef = useRef<MediaStream | null>(null);
   const lastDecodedRef = useRef<{ value: string; at: number } | null>(null);
   const isMountedOpenRef = useRef<boolean>(false);
+
+  const av = getAppViewT(currentLanguage);
+  const s = av.adminAndScanner;
+
+  const getDisplaySpotName = (res: Reservation) =>
+    getSpotTranslation(res.spotId, currentLanguage)?.name || res.spotName;
+
+  const formatCustomerName = (name: string) =>
+    av.common.honorific ? `${name} ${av.common.honorific}` : name;
+
+  useEffect(() => {
+    setScanError('');
+    setCameraError('');
+  }, [currentLanguage]);
 
   // Subtle beep when QR code is recognized
   const playScanBeep = () => {
@@ -84,8 +96,8 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(587.33, audioCtx.currentTime); // D5
-      osc.frequency.setValueAtTime(880, audioCtx.currentTime + 0.12); // A5
+      osc.frequency.setValueAtTime(587.33, audioCtx.currentTime);
+      osc.frequency.setValueAtTime(880, audioCtx.currentTime + 0.12);
       gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
       osc.connect(gain);
@@ -119,11 +131,11 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
       streamRef.current = null;
     }
 
+    const currS = getAppViewT(currentLanguage).adminAndScanner;
+
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setCameraError(
-          'このブラウザ／表示環境ではライブカメラが利用できません。下の「カメラ撮影・画像読取」または自動・手動スキャンをご利用ください。'
-        );
+        setCameraError(currS.scannerCamUnavailable);
         setIsStartingCamera(false);
         return;
       }
@@ -164,13 +176,11 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
       setIsStartingCamera(false);
     } catch (err) {
       console.warn('Camera access denied or unavailable', err);
-      setCameraError(
-        'カメラを起動できませんでした（カメラ権限が未許可、または埋め込み画面で制限されています）。下の「カメラ撮影・画像読取」「自動スキャン実行」「手動番号照合」をご利用ください。'
-      );
+      setCameraError(currS.scannerCamDenied);
       setCameraActive(false);
       setIsStartingCamera(false);
     }
-  }, []);
+  }, [currentLanguage]);
 
   useEffect(() => {
     isMountedOpenRef.current = isOpen;
@@ -193,91 +203,108 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
     };
   }, [isOpen, startCamera, stopCamera]);
 
-  // Resolve scanned QR code into a Reservation object (supporting both localStorage lookup and cross-device QR JSON payload)
-  const resolveReservationFromCode = useCallback((codeOrPayload: string): Reservation | null => {
-    const raw = codeOrPayload.trim();
-    if (!raw) return null;
+  // Resolve scanned QR code into a Reservation object
+  const resolveReservationFromCode = useCallback(
+    (codeOrPayload: string): Reservation | null => {
+      const raw = codeOrPayload.trim();
+      if (!raw) return null;
 
-    let searchTicketNum = raw;
-    let searchId = raw;
-    let parsedJson: Record<string, unknown> | null = null;
+      let searchTicketNum = raw;
+      let searchId = raw;
+      let parsedJson: Record<string, unknown> | null = null;
 
-    try {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') {
-        parsedJson = parsed as Record<string, unknown>;
-        if (parsedJson.ticket) searchTicketNum = String(parsedJson.ticket).trim();
-        if (parsedJson.id) searchId = String(parsedJson.id).trim();
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          parsedJson = parsed as Record<string, unknown>;
+          if (parsedJson.ticket) searchTicketNum = String(parsedJson.ticket).trim();
+          if (parsedJson.id) searchId = String(parsedJson.id).trim();
+        }
+      } catch {
+        // plain text code
       }
-    } catch {
-      // plain text code
-    }
 
-    const currentList = storageService.getAllReservations();
-    const existing = currentList.find(
-      (r) =>
-        r.ticketNumber.toLowerCase() === searchTicketNum.toLowerCase() ||
-        r.id.toLowerCase() === searchId.toLowerCase()
-    );
-    if (existing) {
-      return existing;
-    }
+      const currentList = storageService.getAllReservations();
+      const existing = currentList.find(
+        (r) =>
+          r.ticketNumber.toLowerCase() === searchTicketNum.toLowerCase() ||
+          r.id.toLowerCase() === searchId.toLowerCase()
+      );
+      if (existing) {
+        return existing;
+      }
 
-    // Cross-device support: if scanned QR is a valid digital ticket JSON generated on another device, construct the Reservation cleanly
-    if (
-      parsedJson &&
-      (parsedJson.type === 'NICHINAN_TOURISM_DIGITAL_TICKET' ||
-        (parsedJson.ticket && parsedJson.spot))
-    ) {
-      const guests = Math.max(1, Number(parsedJson.guests) || 1);
-      const ad =
-        parsedJson.ad !== undefined && parsedJson.ad !== null && !Number.isNaN(Number(parsedJson.ad))
-          ? Math.max(0, Number(parsedJson.ad))
-          : guests;
-      const ch =
-        parsedJson.ch !== undefined && parsedJson.ch !== null && !Number.isNaN(Number(parsedJson.ch))
-          ? Math.max(0, Number(parsedJson.ch))
-          : 0;
-      const rawCat = String(parsedJson.cat || 'day');
-      const slotCategory: Reservation['slotCategory'] =
-        rawCat === 'sunset' || rawCat === 'night' ? rawCat : 'day';
-      const rawPm = String(parsedJson.pm || 'paypay');
-      const paymentMethod: Reservation['paymentMethod'] =
-        rawPm === 'credit_card' || rawPm === 'local_pay' ? rawPm : 'paypay';
+      // Cross-device support
+      if (
+        parsedJson &&
+        (parsedJson.type === 'NICHINAN_TOURISM_DIGITAL_TICKET' ||
+          (parsedJson.ticket && parsedJson.spot))
+      ) {
+        const guests = Math.max(1, Number(parsedJson.guests) || 1);
+        const ad =
+          parsedJson.ad !== undefined &&
+          parsedJson.ad !== null &&
+          !Number.isNaN(Number(parsedJson.ad))
+            ? Math.max(0, Number(parsedJson.ad))
+            : guests;
+        const ch =
+          parsedJson.ch !== undefined &&
+          parsedJson.ch !== null &&
+          !Number.isNaN(Number(parsedJson.ch))
+            ? Math.max(0, Number(parsedJson.ch))
+            : 0;
+        const rawCat = String(parsedJson.cat || 'day');
+        const slotCategory: Reservation['slotCategory'] =
+          rawCat === 'sunset' || rawCat === 'night' ? rawCat : 'day';
+        const rawPm = String(parsedJson.pm || 'paypay');
+        const paymentMethod: Reservation['paymentMethod'] =
+          rawPm === 'credit_card' || rawPm === 'local_pay' ? rawPm : 'paypay';
 
-      return {
-        id: searchId || `NCN-${Date.now()}`,
-        ticketNumber: searchTicketNum || `NCN-${Math.floor(1000 + Math.random() * 9000)}`,
-        spotId: String(parsedJson.spotId || 'spot-sunmesse'),
-        spotName: String(parsedJson.spot || '日南観光スポット'),
-        customerName: String(parsedJson.name || 'ゲスト'),
-        phone: String(parsedJson.phone || '登録済み'),
-        date: String(parsedJson.date || new Date().toISOString().split('T')[0]),
-        slotCategory,
-        timeRange: String(parsedJson.slot || '11:00 - 12:00'),
-        adultCount: ad,
-        childCount: ch,
-        selectedOption: parsedJson.opt ? String(parsedJson.opt) : undefined,
-        totalAmount:
-          typeof parsedJson.amt === 'number' && !Number.isNaN(parsedJson.amt)
-            ? parsedJson.amt
-            : ad * 1000 + ch * 500,
-        paymentMethod,
-        status: 'valid',
-        bookedAt: new Date().toLocaleString('ja-JP'),
-      };
-    }
+        let bookedAtStr = new Date().toLocaleString('ja-JP');
+        try {
+          bookedAtStr = new Date().toLocaleString(currentLanguage || 'ja-JP');
+        } catch {
+          bookedAtStr = new Date().toLocaleString();
+        }
 
-    return null;
-  }, []);
+        const spotId = String(parsedJson.spotId || 'spot-sunmesse');
+        const fallbackSpotName =
+          getSpotTranslation(spotId, currentLanguage)?.name || String(parsedJson.spot || '');
+
+        return {
+          id: searchId || `NCN-${Date.now()}`,
+          ticketNumber: searchTicketNum || `NCN-${Math.floor(1000 + Math.random() * 9000)}`,
+          spotId,
+          spotName: String(parsedJson.spot || fallbackSpotName),
+          customerName: String(parsedJson.name || 'Guest'),
+          phone: String(parsedJson.phone || '000-0000-0000'),
+          date: String(parsedJson.date || new Date().toISOString().split('T')[0]),
+          slotCategory,
+          timeRange: String(parsedJson.slot || '11:00 - 12:00'),
+          adultCount: ad,
+          childCount: ch,
+          selectedOption: parsedJson.opt ? String(parsedJson.opt) : undefined,
+          totalAmount:
+            typeof parsedJson.amt === 'number' && !Number.isNaN(parsedJson.amt)
+              ? parsedJson.amt
+              : ad * 1000 + ch * 500,
+          paymentMethod,
+          status: 'valid',
+          bookedAt: bookedAtStr,
+        };
+      }
+
+      return null;
+    },
+    [currentLanguage]
+  );
 
   const handleQrRecognized = useCallback(
     (codeOrPayload: string) => {
       const resolved = resolveReservationFromCode(codeOrPayload);
       if (!resolved) {
-        setScanError(
-          `該当するチケット情報が見つかりませんでした（読み取った値: ${codeOrPayload}）`
-        );
+        const currS = getAppViewT(currentLanguage).adminAndScanner;
+        setScanError(fmt(currS.scannerNotFound, { code: codeOrPayload }));
         return;
       }
 
@@ -296,10 +323,10 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
       setSelectedPaymentMethod(resolved.paymentMethod || 'paypay');
       setModalPhase('payment');
     },
-    [resolveReservationFromCode, stopCamera]
+    [currentLanguage, resolveReservationFromCode, stopCamera]
   );
 
-  // Real-time QR code detection specifically focused on the center reticle frame (枠内)
+  // Real-time QR code detection specifically focused on the center reticle frame
   useEffect(() => {
     if (!isOpen || !cameraActive || modalPhase !== 'scan') return;
 
@@ -411,9 +438,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
         if (code && code.data) {
           handleQrRecognized(code.data);
         } else {
-          setScanError(
-            '画像からQRコードを読み取れませんでした。QRコードがはっきり写るように撮影してお試しください。'
-          );
+          setScanError(s.scannerImageFailed);
         }
       };
       img.src = String(reader.result || '');
@@ -435,23 +460,32 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
     if (validRes) {
       handleQrRecognized(validRes.ticketNumber);
     } else {
+      const sunmesseLoc = getSpotTranslation('spot-sunmesse', currentLanguage);
+      let bookedAtStr = new Date().toLocaleString('ja-JP');
+      try {
+        bookedAtStr = new Date().toLocaleString(currentLanguage || 'ja-JP');
+      } catch {
+        bookedAtStr = new Date().toLocaleString();
+      }
       const demoRes: Reservation = {
         id: `NCN-${Date.now()}`,
         ticketNumber: `NCN-${Math.floor(1000 + Math.random() * 9000)}`,
         spotId: 'spot-sunmesse',
-        spotName: 'サンメッセ日南 入場＆園内カート確約チケット',
-        customerName: '日南 ゲスト',
+        spotName: sunmesseLoc?.name || 'SunMesse Nichinan',
+        customerName: av.booking.defaultCustomerName,
         phone: '090-0000-0000',
         date: new Date().toISOString().split('T')[0],
         slotCategory: 'day',
         timeRange: '11:00 - 12:00',
         adultCount: 2,
         childCount: 0,
-        selectedOption: '入場＋園内ラウンドカート優先確約 (2名)',
+        selectedOption: sunmesseLoc?.reservationOptions?.[0]
+          ? `${sunmesseLoc.reservationOptions[0]} (2${av.common.guestUnit})`
+          : av.booking.basicPlanNoOptions,
         totalAmount: 2800,
         paymentMethod: 'paypay',
         status: 'valid',
-        bookedAt: new Date().toLocaleString('ja-JP'),
+        bookedAt: bookedAtStr,
       };
       storageService.addReservation(demoRes);
       handleQrRecognized(demoRes.ticketNumber);
@@ -487,23 +521,23 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <div className="min-w-0 pr-2">
             <span className="text-[10px] font-bold uppercase tracking-wider text-sky-600 bg-sky-50 px-2 py-0.5 rounded-md">
-              施設スタッフ受付端末
+              {s.scannerBadge}
             </span>
             <h3 className="text-sm sm:text-lg font-bold text-slate-900 mt-1 flex items-center gap-1.5 truncate">
               {modalPhase === 'scan' ? (
                 <>
                   <Camera className="w-4 h-4 text-sky-600 shrink-0" />
-                  <span className="truncate">入場・利用QRコードスキャナー</span>
+                  <span className="truncate">{s.scannerTitleScan}</span>
                 </>
               ) : modalPhase === 'payment' ? (
                 <>
                   <CreditCard className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span className="truncate">チケット情報確認・お支払い画面</span>
+                  <span className="truncate">{s.scannerTitlePayment}</span>
                 </>
               ) : (
                 <>
                   <Receipt className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span className="truncate">お支払い・受付完了</span>
+                  <span className="truncate">{s.scannerTitlePaid}</span>
                 </>
               )}
             </h3>
@@ -513,6 +547,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
             type="button"
             onClick={onClose}
             className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 transition-colors shrink-0 cursor-pointer"
+            aria-label={av.common.close}
           >
             <X className="w-5 h-5" />
           </button>
@@ -544,7 +579,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
 
               {cameraActive ? (
                 <>
-                  {/* Scan target reticle overlay (matches center cropped scan region) */}
+                  {/* Scan target reticle overlay */}
                   <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
                     <div
                       className={`w-44 h-44 sm:w-52 sm:h-52 border-2 rounded-2xl relative transition-all duration-200 ${
@@ -561,9 +596,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                     </div>
                   </div>
                   <div className="absolute bottom-2 inset-x-0 text-center text-[11px] text-white/95 bg-black/60 py-1 px-2">
-                    {frameDetectedFlash
-                      ? '✓ 枠内のQRコードを読み取りました！お支払い画面へ移動中...'
-                      : '枠内にQRコードを合わせると自動でスキャンします'}
+                    {frameDetectedFlash ? s.scannerReticleSuccess : s.scannerReticleHint}
                   </div>
                 </>
               ) : (
@@ -574,7 +607,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                     }`}
                   />
                   <p className="text-xs text-slate-200 font-medium">
-                    {isStartingCamera ? 'カメラを起動しています...' : 'ライブカメラ待機中・または未接続'}
+                    {isStartingCamera ? s.scannerCamStarting : s.scannerCamIdle}
                   </p>
                   {cameraError && (
                     <p className="text-[11px] text-amber-300 max-w-xs mx-auto leading-relaxed">
@@ -590,7 +623,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                       className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1"
                     >
                       <Camera className="w-3.5 h-3.5" />
-                      <span>カメラを起動する</span>
+                      <span>{s.scannerCamStartBtn}</span>
                     </button>
                     <button
                       id="btn-capture-qr-photo"
@@ -599,7 +632,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                       className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1"
                     >
                       <ImagePlus className="w-3.5 h-3.5" />
-                      <span>カメラ撮影・画像読取</span>
+                      <span>{s.scannerPhotoUploadBtn}</span>
                     </button>
                   </div>
                 </div>
@@ -614,7 +647,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                   className="text-[11px] font-bold text-sky-700 hover:text-sky-900 inline-flex items-center gap-1 cursor-pointer"
                 >
                   <ImagePlus className="w-3.5 h-3.5" />
-                  <span>写真・画像からQRを読み取る</span>
+                  <span>{s.scannerPhotoInlineBtn}</span>
                 </button>
               </div>
             )}
@@ -630,11 +663,9 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
             <div className="p-3 bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div className="min-w-0">
                 <span className="text-xs font-extrabold text-emerald-900 block">
-                  ⚡ クイック・QR自動スキャン（シミュレーション）
+                  {s.scannerQuickTitle}
                 </span>
-                <span className="text-[11px] text-emerald-700 block">
-                  カメラを使わずワンタップでチケット情報を読み取りお支払い画面へ進みます
-                </span>
+                <span className="text-[11px] text-emerald-700 block">{s.scannerQuickDesc}</span>
               </div>
               <button
                 type="button"
@@ -642,19 +673,19 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                 className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-md transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
-                <span>自動スキャン実行</span>
+                <span>{s.scannerQuickBtn}</span>
               </button>
             </div>
 
             {/* Manual Ticket Input */}
             <form onSubmit={handleManualSubmit} className="space-y-2">
               <label className="text-xs font-bold text-slate-700 block">
-                手動番号照合（チケット番号またはQRコード値）
+                {s.scannerManualLabel}
               </label>
               <div className="flex gap-2">
                 <input
                   type="text"
-                  placeholder="例: NCN-5192 または NCN-1049"
+                  placeholder={s.scannerManualPlaceholder}
                   value={manualCode}
                   onChange={(e) => setManualCode(e.target.value)}
                   className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 font-mono"
@@ -663,7 +694,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                   type="submit"
                   className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs shadow-xs cursor-pointer shrink-0"
                 >
-                  チケット確認
+                  {s.scannerManualBtn}
                 </button>
               </div>
             </form>
@@ -671,7 +702,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
             {/* Demo Fast Verification Shortcuts */}
             <div className="pt-2 border-t border-slate-100">
               <span className="text-[11px] text-slate-500 font-semibold block mb-2">
-                デモ用：テスト照合ショートカット（未受付チケット）
+                {s.scannerDemoShortcuts}
               </span>
               <div className="flex flex-wrap gap-2">
                 {reservations
@@ -686,7 +717,8 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                     >
                       <Ticket className="w-3 h-3 text-sky-600 shrink-0" />
                       <span className="truncate">
-                        {r.ticketNumber}（{r.customerName}様）
+                        {r.ticketNumber} ({r.customerName}
+                        {s.scannerDemoGuestSuffix ? ` ${s.scannerDemoGuestSuffix}` : ''})
                       </span>
                     </button>
                   ))}
@@ -703,11 +735,11 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
               <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 flex items-start gap-2.5 text-xs">
                 <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-extrabold text-amber-950">
-                    このチケットはすでにお支払い・受付済みです
-                  </p>
+                  <p className="font-extrabold text-amber-950">{s.scannerUsedBannerTitle}</p>
                   <p className="text-amber-800 mt-0.5">
-                    受付日時: {activeTicket.usedAt || '本日'}
+                    {fmt(s.scannerUsedBannerSub, {
+                      time: activeTicket.usedAt || s.scannerTodayWord,
+                    })}
                   </p>
                 </div>
               </div>
@@ -715,12 +747,8 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
               <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-300 flex items-center gap-2.5 text-xs">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                 <div>
-                  <p className="font-extrabold text-emerald-950">
-                    ✓ QRコードの読み取りに成功しました
-                  </p>
-                  <p className="text-emerald-800 text-[11px]">
-                    チケット内容をご確認のうえ、下のお支払い手続きにお進みください。
-                  </p>
+                  <p className="font-extrabold text-emerald-950">{s.scannerSuccessBannerTitle}</p>
+                  <p className="text-emerald-800 text-[11px]">{s.scannerSuccessBannerSub}</p>
                 </div>
               </div>
             )}
@@ -738,34 +766,41 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                       : 'bg-amber-100 text-amber-900 border border-amber-300'
                   }`}
                 >
-                  {activeTicket.status === 'used' ? '利用・精算済' : 'お支払い・受付待ち'}
+                  {activeTicket.status === 'used' ? s.scannerStatusUsed : s.scannerStatusPending}
                 </span>
               </div>
 
               <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
-                <span className="text-slate-500">施設・体験:</span>
-                <strong className="text-slate-900 text-right">{activeTicket.spotName}</strong>
-
-                <span className="text-slate-500">ご予約者名:</span>
+                <span className="text-slate-500">{s.scannerDetailSpot}</span>
                 <strong className="text-slate-900 text-right">
-                  {activeTicket.customerName} 様
+                  {getDisplaySpotName(activeTicket)}
                 </strong>
 
-                <span className="text-slate-500">ご利用日時:</span>
+                <span className="text-slate-500">{s.scannerDetailName}</span>
+                <strong className="text-slate-900 text-right">
+                  {formatCustomerName(activeTicket.customerName)}
+                </strong>
+
+                <span className="text-slate-500">{s.scannerDetailDateTime}</span>
                 <strong className="text-slate-900 text-right">
                   {activeTicket.date} / {activeTicket.timeRange}
                 </strong>
 
-                <span className="text-slate-500">ご利用人数:</span>
+                <span className="text-slate-500">{s.scannerDetailGuests}</span>
                 <strong className="text-slate-900 text-right">
-                  大人 {activeTicket.adultCount}名
-                  {activeTicket.childCount > 0 ? ` / 小人 ${activeTicket.childCount}名` : ''}
-                  （計 {activeTicket.adultCount + activeTicket.childCount}名）
+                  {fmt(av.ticket.guestsSummary, {
+                    adults: activeTicket.adultCount,
+                    childrenPart:
+                      activeTicket.childCount > 0
+                        ? fmt(av.ticket.guestsChildPart, { count: activeTicket.childCount })
+                        : '',
+                    total: activeTicket.adultCount + activeTicket.childCount,
+                  })}
                 </strong>
 
                 {activeTicket.selectedOption && (
                   <>
-                    <span className="text-slate-500">選択オプション:</span>
+                    <span className="text-slate-500">{s.scannerDetailOptions}</span>
                     <strong className="text-slate-900 text-right break-words">
                       {activeTicket.selectedOption}
                     </strong>
@@ -774,7 +809,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
               </div>
 
               <div className="pt-2.5 mt-1 border-t border-slate-200 flex items-center justify-between">
-                <span className="font-bold text-slate-700">お支払い金額（税込）</span>
+                <span className="font-bold text-slate-700">{s.scannerDetailPayAmount}</span>
                 <span className="text-2xl font-black text-amber-900">
                   ¥{activeTicket.totalAmount.toLocaleString()}
                 </span>
@@ -785,7 +820,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
             {activeTicket.status === 'valid' && (
               <div className="space-y-2">
                 <label className="text-xs font-bold text-slate-700 block">
-                  お支払い方法を確認・選択してください
+                  {s.scannerSelectPayMethod}
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   <button
@@ -798,7 +833,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                     }`}
                   >
                     <Smartphone className="w-4 h-4 mx-auto text-red-600 mb-1" />
-                    <span className="text-xs block font-bold">PayPay</span>
+                    <span className="text-xs block font-bold">{s.scannerPayPayLabel}</span>
                   </button>
 
                   <button
@@ -811,7 +846,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                     }`}
                   >
                     <CreditCard className="w-4 h-4 mx-auto text-sky-600 mb-1" />
-                    <span className="text-xs block font-bold">クレカ</span>
+                    <span className="text-xs block font-bold">{s.scannerCardLabel}</span>
                   </button>
 
                   <button
@@ -824,7 +859,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                     }`}
                   >
                     <ShieldCheck className="w-4 h-4 mx-auto text-emerald-600 mb-1" />
-                    <span className="text-xs block font-bold">現金・現地払い</span>
+                    <span className="text-xs block font-bold">{s.scannerLocalPayLabel}</span>
                   </button>
                 </div>
               </div>
@@ -838,7 +873,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                 className="sm:w-auto px-4 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
-                <span>スキャナーに戻る</span>
+                <span>{s.scannerReturnToScan}</span>
               </button>
 
               {activeTicket.status === 'valid' && (
@@ -849,7 +884,11 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                   className="flex-1 px-5 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-extrabold text-sm shadow-lg transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <CreditCard className="w-4 h-4" />
-                  <span>¥{activeTicket.totalAmount.toLocaleString()} を支払う（受付完了）</span>
+                  <span>
+                    {fmt(s.scannerConfirmPayBtn, {
+                      amount: activeTicket.totalAmount.toLocaleString(),
+                    })}
+                  </span>
                 </button>
               )}
             </div>
@@ -864,35 +903,38 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
             </div>
 
             <div className="space-y-1">
-              <h4 className="text-lg font-black text-slate-900">
-                お支払い・受付が完了しました！
-              </h4>
+              <h4 className="text-lg font-black text-slate-900">{s.scannerPaidHeading}</h4>
               <p className="text-xs text-slate-600">
-                {activeTicket.customerName}様（{activeTicket.adultCount + activeTicket.childCount}名様）をご案内ください。
+                {fmt(s.scannerPaidSub, {
+                  name: activeTicket.customerName,
+                  total: activeTicket.adultCount + activeTicket.childCount,
+                })}
               </p>
             </div>
 
             <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-left text-xs space-y-1.5">
               <div className="flex justify-between">
-                <span className="text-slate-600">チケット番号:</span>
+                <span className="text-slate-600">{s.scannerPaidTicketNum}</span>
                 <strong className="font-mono text-slate-900">{activeTicket.ticketNumber}</strong>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-600">施設・スポット:</span>
-                <strong className="text-slate-900">{activeTicket.spotName}</strong>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-600">お支払い方法:</span>
-                <strong className="text-slate-900">
-                  {PAYMENT_METHOD_LABELS[activeTicket.paymentMethod]}
+                <span className="text-slate-600">{s.scannerPaidSpot}</span>
+                <strong className="text-slate-900 text-right">
+                  {getDisplaySpotName(activeTicket)}
                 </strong>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-600">受付完了時刻:</span>
-                <strong className="text-slate-900">{activeTicket.usedAt || '完了'}</strong>
+                <span className="text-slate-600">{s.scannerPaidMethod}</span>
+                <strong className="text-slate-900">
+                  {s.payMethodNames[activeTicket.paymentMethod]}
+                </strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-600">{s.scannerPaidTime}</span>
+                <strong className="text-slate-900">{activeTicket.usedAt || s.dashDoneWord}</strong>
               </div>
               <div className="flex justify-between pt-2 border-t border-emerald-200">
-                <span className="font-bold text-emerald-950">お支払い合計金額:</span>
+                <span className="font-bold text-emerald-950">{s.scannerPaidTotal}</span>
                 <strong className="text-base font-black text-emerald-800">
                   ¥{activeTicket.totalAmount.toLocaleString()}
                 </strong>
@@ -906,14 +948,14 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                 className="flex-1 px-4 py-3 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-md transition-colors cursor-pointer"
               >
                 <Camera className="w-4 h-4" />
-                <span>次のQRコードをスキャン</span>
+                <span>{s.scannerScanNextBtn}</span>
               </button>
               <button
                 type="button"
                 onClick={onClose}
                 className="px-5 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors cursor-pointer"
               >
-                閉じる
+                {av.common.close}
               </button>
             </div>
           </div>
@@ -922,3 +964,4 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
     </div>
   );
 };
+

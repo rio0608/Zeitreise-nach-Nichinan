@@ -15,7 +15,8 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { QrScannerModal } from './components/QrScannerModal';
 import { HelpGuideModal } from './components/HelpGuideModal';
 import { CoursePlanView } from './components/CoursePlanView';
-import { Language, isSupportedLanguage } from './i18n/translations';
+import { Language, isSupportedLanguage, UI_TRANSLATIONS } from './i18n/translations';
+import { getAppViewT } from './i18n/appViewTranslations';
 import { Palmtree, MapPin, HelpCircle } from 'lucide-react';
 import nichinanMascotIcon from './assets/images/nichinan_yuruchara_icon_1794187068875.jpg';
 
@@ -136,6 +137,9 @@ export default function App() {
     setCurrentView('tickets');
   };
 
+  const t = UI_TRANSLATIONS[currentLanguage] || UI_TRANSLATIONS.ja;
+  const av = getAppViewT(currentLanguage);
+
   return (
     <div
       className={`min-h-screen transition-colors duration-700 font-sans ${
@@ -220,6 +224,7 @@ export default function App() {
             onBack={() => setCurrentView('home')}
             onBookMore={() => handleGoToBooking()}
             onRefresh={reloadData}
+            currentLanguage={currentLanguage}
           />
         )}
 
@@ -236,6 +241,7 @@ export default function App() {
               setCurrentView('home');
             }}
             onRefresh={reloadData}
+            currentLanguage={currentLanguage}
           />
         )}
 
@@ -267,12 +273,12 @@ export default function App() {
         id="btn-floating-help"
         onClick={() => setIsHelpModalOpen(true)}
         className="fixed bottom-5 right-5 z-30 flex items-center gap-2 px-4 py-2.5 rounded-full bg-gradient-to-r from-amber-300 via-yellow-300 to-orange-300 hover:from-amber-400 hover:via-yellow-400 hover:to-orange-400 text-slate-950 font-extrabold text-xs shadow-xl hover:shadow-2xl border-2 border-white ring-2 ring-amber-300/70 transition-all group hover:scale-105 cursor-pointer"
-        title="操作説明・使い方ガイドを開く"
-        aria-label="操作説明・使い方ガイドを開く"
+        title={av.footer.helpTitle}
+        aria-label={av.footer.helpTitle}
       >
         <HelpCircle className="w-4 h-4 text-orange-700 group-hover:rotate-12 transition-transform" />
-        <span className="hidden sm:inline">操作説明・使い方</span>
-        <span className="sm:hidden">使い方</span>
+        <span className="hidden sm:inline">{av.footer.helpFull}</span>
+        <span className="sm:hidden">{av.footer.helpShort}</span>
       </button>
 
       {/* Help Guide Modal */}
@@ -281,6 +287,7 @@ export default function App() {
         onClose={() => setIsHelpModalOpen(false)}
         onNavigateToBooking={() => handleGoToBooking()}
         onNavigateToTickets={() => setCurrentView('tickets')}
+        currentLanguage={currentLanguage}
       />
 
       {/* Admin Login Modal */}
@@ -293,6 +300,7 @@ export default function App() {
           setCurrentView('admin');
           window.scrollTo(0, 0);
         }}
+        currentLanguage={currentLanguage}
       />
 
       {/* QR Code Scanner / Verification Modal */}
@@ -303,6 +311,7 @@ export default function App() {
           reloadData();
         }}
         reservations={reservations}
+        currentLanguage={currentLanguage}
       />
 
       {/* Footer */}
@@ -317,17 +326,14 @@ export default function App() {
           <div className="flex items-center gap-2">
             <img
               src={nichinanMascotIcon}
-              alt="日南ゆるキャラ にちなんちゃん"
+              alt={av.headerExtras.mascotAlt}
               className="w-7 h-7 rounded-lg object-cover border border-amber-300 shadow-2xs"
             />
             <span className={`font-bold ${activeTheme === 'night' ? 'text-slate-200' : 'text-slate-800'}`}>
-              ときめぐり日南
+              {t.appTitle}
             </span>
             <span className="font-bold text-amber-600 bg-amber-100/90 dark:bg-amber-950/60 dark:text-amber-300 px-2 py-0.5 rounded-md text-[11px] border border-amber-300/60 shadow-2xs">
               DAY＆NIGHT
-            </span>
-            <span className="text-slate-400 font-medium">
-              — DAY＆NIGHT
             </span>
           </div>
 
@@ -339,25 +345,25 @@ export default function App() {
               }`}
             >
               <HelpCircle className="w-3.5 h-3.5" />
-              <span>操作説明・使い方</span>
+              <span>{av.footer.helpFull}</span>
             </button>
             <button
               onClick={() => setCurrentView('home')}
               className="hover:underline"
             >
-              スポット一覧
+              {av.footer.spots}
             </button>
             <button
               onClick={() => handleGoToBooking()}
               className="hover:underline"
             >
-              事前予約
+              {av.footer.booking}
             </button>
             <button
               onClick={() => setCurrentView('tickets')}
               className="hover:underline"
             >
-              マイチケット
+              {av.footer.myTickets}
             </button>
             <button
               onClick={() => {
@@ -372,7 +378,7 @@ export default function App() {
                 activeTheme === 'night' ? 'text-amber-300' : 'text-sky-600'
               }`}
             >
-              施設受付コンソール
+              {av.footer.admin}
             </button>
           </div>
         </div>

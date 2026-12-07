@@ -1,3 +1,5 @@
+export type { Language } from './i18n/translations';
+
 export type TimeTheme = 'day' | 'sunset' | 'night';
 
 export type SpotTimeFilter = 'all' | 'day' | 'sunset' | 'night';
@@ -8,7 +10,7 @@ export type CongestionLevel = 'smooth' | 'moderate' | 'busy';
 
 export interface LiveCongestionInfo {
   level: CongestionLevel;
-  statusText: '空いています' | 'やや混雑' | '混雑気味';
+  statusText: string;
   waitingMinutesEstimate: number;
   trend: 'increasing' | 'stable' | 'decreasing';
   lastUpdated: string;
@@ -17,6 +19,31 @@ export interface LiveCongestionInfo {
   parkingText: string;
   congestionReason: string;
   googleMapsTrafficUrl: string;
+}
+
+export type OperatingStatusCode =
+  | 'open'
+  | 'caution'
+  | 'closed_weather'
+  | 'closed_holiday'
+  | 'closed_hours'
+  | 'closed_manual';
+
+export type ManualOperatingOverride =
+  | 'auto'
+  | 'force_open'
+  | 'force_closed_weather'
+  | 'force_closed_temp';
+
+export interface SpotOperatingStatus {
+  spotId: string;
+  code: OperatingStatusCode;
+  isOpen: boolean;
+  badgeLabel: string;
+  reason: string;
+  todayHoursText: string;
+  manualOverride: ManualOperatingOverride;
+  checkedAt: string;
 }
 
 export interface NichinanSpot {

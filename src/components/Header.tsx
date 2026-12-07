@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { TimeTheme } from '../types';
 import { Language, UI_TRANSLATIONS, SUPPORTED_LANGUAGES } from '../i18n/translations';
+import { getAppViewT } from '../i18n/appViewTranslations';
 import {
   ShieldCheck,
   Ticket,
@@ -43,6 +44,7 @@ export const Header: React.FC<HeaderProps> = ({
   onSetLanguage,
 }) => {
   const t = UI_TRANSLATIONS[currentLanguage] || UI_TRANSLATIONS.ja;
+  const av = getAppViewT(currentLanguage);
   const [isLangMenuOpen, setIsLangMenuOpen] = useState<boolean>(false);
   const [langSearchQuery, setLangSearchQuery] = useState<string>('');
   const langMenuRef = useRef<HTMLDivElement>(null);
@@ -114,7 +116,7 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-2xl bg-white p-0.5 border-2 border-amber-300 flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform shrink-0 overflow-hidden ring-2 ring-orange-200/70">
               <img
                 src={nichinanMascotIcon}
-                alt="日南観光 ゆるキャラ にちなんちゃん"
+                alt={av.headerExtras.mascotAlt}
                 className="w-full h-full object-cover rounded-xl"
               />
             </div>
@@ -166,7 +168,7 @@ export const Header: React.FC<HeaderProps> = ({
                       ? 'bg-orange-500 text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-amber-50'
                   }`}
-                  title="日本語に切り替え"
+                  title={av.headerExtras.langJaTitle}
                 >
                   日
                 </button>
@@ -181,7 +183,7 @@ export const Header: React.FC<HeaderProps> = ({
                       ? 'bg-orange-500 text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-amber-50'
                   }`}
-                  title="Switch to English"
+                  title={av.headerExtras.langEnTitle}
                 >
                   EN
                 </button>
@@ -196,7 +198,7 @@ export const Header: React.FC<HeaderProps> = ({
                       ? 'bg-orange-500 text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-amber-50'
                   }`}
-                  title="切换为中文"
+                  title={av.headerExtras.langZhTitle}
                 >
                   中文
                 </button>
@@ -218,7 +220,7 @@ export const Header: React.FC<HeaderProps> = ({
                       ? 'bg-amber-100 text-amber-950'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-amber-50'
                   }`}
-                  title={t.langMoreBtn || '他言語を検索'}
+                  title={av.headerExtras.langSearchTitle}
                 >
                   {activeExtraLang ? (
                     <>
@@ -228,7 +230,7 @@ export const Header: React.FC<HeaderProps> = ({
                   ) : (
                     <>
                       <Search className="w-3 h-3 shrink-0" />
-                      <span className="hidden sm:inline">{t.langMoreBtn || '他言語'}</span>
+                      <span className="hidden sm:inline">{t.langMoreBtn || av.headerExtras.langSearchTitle}</span>
                     </>
                   )}
                   <ChevronDown
@@ -244,7 +246,7 @@ export const Header: React.FC<HeaderProps> = ({
                 <div
                   className="absolute right-0 mt-2 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-white border border-amber-200 shadow-2xl z-50 overflow-hidden text-slate-900"
                   role="dialog"
-                  aria-label="言語検索メニュー"
+                  aria-label={av.headerExtras.langMenuAria}
                 >
                   {/* Search Input Header */}
                   <div className="p-2.5 bg-amber-50/80 border-b border-amber-200/80">
@@ -256,7 +258,7 @@ export const Header: React.FC<HeaderProps> = ({
                         type="text"
                         value={langSearchQuery}
                         onChange={(e) => setLangSearchQuery(e.target.value)}
-                        placeholder={t.langSearchPlaceholder || '言語を検索 (例: 韓国語, French...)'}
+                        placeholder={t.langSearchPlaceholder}
                         className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-white border border-amber-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-400"
                       />
                       {langSearchQuery && (
@@ -267,7 +269,7 @@ export const Header: React.FC<HeaderProps> = ({
                             langInputRef.current?.focus();
                           }}
                           className="absolute right-2 text-slate-400 hover:text-slate-700 cursor-pointer"
-                          aria-label="検索をクリア"
+                          aria-label={av.headerExtras.clearSearchAria}
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>

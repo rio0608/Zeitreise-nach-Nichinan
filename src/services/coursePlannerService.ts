@@ -6,8 +6,11 @@ import {
   TransportMode,
   TripDuration,
   TripPreference,
+  Language,
 } from '../types';
 import { nichinanSpotsData } from '../data/initialData';
+import { getLocalizedSpot } from '../i18n/translations';
+import { getAppViewT, fmt } from '../i18n/appViewTranslations';
 
 export interface LocationPreset {
   id: StartLocationId;
@@ -23,65 +26,67 @@ export const START_LOCATION_PRESETS: LocationPreset[] = [
     id: 'miyazaki_airport',
     name: '宮崎空港・宮崎市内・青島方面から（国道220号北側）',
     shortLabel: '宮崎空港・青島方面',
-    lat: 31.875,
-    lng: 131.428,
+    lat: 31.8772,
+    lng: 131.4486,
     description: '宮崎市街・空港から日南海岸へドライブで南下するスタート地点',
   },
   {
     id: 'nichinan_coast',
     name: '鵜戸・日南海岸エリア（サンメッセ・鵜戸神宮付近）',
     shortLabel: '鵜戸・日南海岸',
-    lat: 31.65,
-    lng: 131.467,
+    lat: 31.6505,
+    lng: 131.4667,
     description: '日南海岸の絶景オーシャンビューが広がる海岸線の中心地',
   },
   {
     id: 'obi_castle',
     name: '飫肥（おび）城下町・飫肥駅周辺',
     shortLabel: '飫肥城下町エリア',
-    lat: 31.626,
-    lng: 131.353,
+    lat: 31.6292,
+    lng: 131.3503,
     description: '「九州の小京都」と呼ばれる飫肥城や武家屋敷が並ぶ歴史の街',
   },
   {
     id: 'aburatsu_port',
     name: '油津港・油津駅・堀川運河周辺',
     shortLabel: '油津港・商店街',
-    lat: 31.583,
-    lng: 131.398,
+    lat: 31.5871,
+    lng: 131.3959,
     description: '赤レンガ倉庫や堀川運河、新鮮なカツオ料理が集まる港町',
   },
   {
     id: 'nango_station',
     name: '南郷駅・道の駅なんごう・目井津港周辺',
     shortLabel: '南郷・道の駅エリア',
-    lat: 31.533,
-    lng: 131.378,
+    lat: 31.5360,
+    lng: 131.3723,
     description: 'マンゴーの里、エメラルドグリーンの島々、海辺の温泉が自慢の南端エリア',
   },
 ];
 
-// Spot coordinates lookup
+// Accurate WGS84 Spot coordinates lookup (all 17 Nichinan spots)
 export const SPOT_COORDINATES: Record<string, { lat: number; lng: number }> = {
-  'spot-sunmesse': { lat: 31.652, lng: 131.467 },
-  'spot-udo-shrine': { lat: 31.649, lng: 131.466 },
-  'spot-obi-castle': { lat: 31.628, lng: 131.355 },
-  'spot-ocean-kayak': { lat: 31.691, lng: 131.474 },
-  'spot-aburatsu-bar': { lat: 31.584, lng: 131.399 },
-  'spot-nango-onsen': { lat: 31.531, lng: 131.379 },
-  'spot-katsuo-aburi': { lat: 31.588, lng: 131.397 },
-  'spot-stargazing-tour': { lat: 31.528, lng: 131.395 },
-  'spot-michi-nango': { lat: 31.523, lng: 131.385 },
-  'spot-inohae-valley': { lat: 31.692, lng: 131.365 },
-  'spot-horikawa-canal': { lat: 31.584, lng: 131.396 },
-  'spot-carp-road': { lat: 31.591, lng: 131.401 },
-  'spot-carp-station': { lat: 31.592, lng: 131.401 },
-  'spot-marine-viewer-nango': { lat: 31.5124, lng: 131.376 },
+  'spot-sunmesse': { lat: 31.6615, lng: 131.4588 },
+  'spot-udo-shrine': { lat: 31.6505, lng: 131.4667 },
+  'spot-obi-castle': { lat: 31.6292, lng: 131.3503 },
+  'spot-ocean-kayak': { lat: 31.6956, lng: 131.4560 },
+  'spot-aburatsu-bar': { lat: 31.5836, lng: 131.4029 },
+  'spot-nango-onsen': { lat: 31.5250, lng: 131.3786 },
+  'spot-katsuo-aburi': { lat: 31.5806, lng: 131.3996 },
+  'spot-stargazing-tour': { lat: 31.5171, lng: 131.3816 },
+  'spot-michi-nango': { lat: 31.5031, lng: 131.3792 },
+  'spot-inohae-valley': { lat: 31.7300, lng: 131.3700 },
+  'spot-horikawa-canal': { lat: 31.5830, lng: 131.4041 },
+  'spot-carp-road': { lat: 31.5855, lng: 131.4015 },
+  'spot-carp-station': { lat: 31.5871, lng: 131.3959 },
+  'spot-hotel-kitago': { lat: 31.7029, lng: 131.3639 },
+  'spot-minami-strawberry': { lat: 31.6788, lng: 131.3788 },
+  'spot-odotsu-beach': { lat: 31.5551, lng: 131.3817 },
+  'spot-marine-viewer-nango': { lat: 31.5144, lng: 131.3746 },
 };
 
-// Haversine distance in km
-export function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6371; // km
+function rawHaversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371;
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
   const dLon = ((lon2 - lon1) * Math.PI) / 180;
   const a =
@@ -91,16 +96,101 @@ export function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lo
       Math.sin(dLon / 2) *
       Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Math.round(R * c * 10) / 10;
+  return R * c;
+}
+
+// Haversine straight-line distance in km (rounded to 0.1 km)
+export function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  return Math.round(rawHaversineKm(lat1, lon1, lat2, lon2) * 10) / 10;
+}
+
+// Realistic Nichinan road-network distance and travel-time estimator
+export function estimateRoadRoute(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number
+): { distanceKm: number; carMinutes: number; walkingMinutes: number } {
+  const directKm = rawHaversineKm(lat1, lon1, lat2, lon2);
+
+  if (directKm < 0.08) {
+    return { distanceKm: 0.1, carMinutes: 1, walkingMinutes: 1 };
+  }
+
+  let roadFactor = 1.3;
+  let avgCarSpeedKmH = 40;
+
+  const isKitagoTarget = (lat: number, lon: number) =>
+    lat >= 31.66 && lat <= 31.76 && lon < 131.40;
+  const isNorthToKitagoInland =
+    (lat1 > 31.80 && isKitagoTarget(lat2, lon2)) ||
+    (lat2 > 31.80 && isKitagoTarget(lat1, lon1));
+
+  const isNorthToObiInland =
+    (lat1 > 31.80 && lat2 < 31.66 && lon2 < 131.365) ||
+    (lat2 > 31.80 && lat1 < 31.66 && lon1 < 131.365);
+
+  const isCrossCoastInlandDivide =
+    (lon1 < 131.395 && lon2 > 131.435 && lat1 < 31.76 && lat2 < 31.76) ||
+    (lon2 < 131.395 && lon1 > 131.435 && lat1 < 31.76 && lat2 < 31.76);
+
+  if (directKm < 1.2) {
+    roadFactor = 1.25;
+    avgCarSpeedKmH = 24;
+  } else if (directKm < 2.2) {
+    // Winding coastal headland roads (e.g. Sunmesse–Udo, Tonoura–Michi-no-Eki Nango)
+    roadFactor = 1.85;
+    avgCarSpeedKmH = 32;
+  } else if (isNorthToKitagoInland) {
+    roadFactor = 1.68;
+    avgCarSpeedKmH = 44;
+  } else if (directKm < 19) {
+    roadFactor = isCrossCoastInlandDivide ? 1.52 : 1.28;
+    avgCarSpeedKmH = isCrossCoastInlandDivide ? 38 : 40;
+  } else if (isNorthToObiInland) {
+    roadFactor = 1.45;
+    avgCarSpeedKmH = 46;
+  } else {
+    roadFactor = 1.28;
+    avgCarSpeedKmH = 46;
+  }
+
+  const distanceKm = Math.max(0.1, Math.round(directKm * roadFactor * 10) / 10);
+  const carMinutes = Math.max(
+    directKm < 0.6 ? 1 : 2,
+    Math.round((distanceKm / avgCarSpeedKmH) * 60) + (directKm < 1.2 ? 1 : 0)
+  );
+  const walkingMinutes = Math.max(1, Math.round((distanceKm / 4.5) * 60));
+
+  return { distanceKm, carMinutes, walkingMinutes };
+}
+
+export function getLocalizedPresets(lang: Language | string = 'ja'): LocationPreset[] {
+  const presetsT = getAppViewT(lang).course.presets;
+  return START_LOCATION_PRESETS.map((p) => {
+    const pt = presetsT[p.id];
+    if (!pt) return p;
+    return {
+      ...p,
+      name: pt.shortLabel,
+      shortLabel: pt.shortLabel,
+      description: pt.description,
+    };
+  });
 }
 
 // Find nearest starting preset from GPS coordinates
-export function findNearestPreset(userLat: number, userLng: number): { preset: LocationPreset; distanceKm: number } {
-  let nearest = START_LOCATION_PRESETS[0];
-  let minDistance = calculateDistanceKm(userLat, userLng, nearest.lat, nearest.lng);
+export function findNearestPreset(
+  userLat: number,
+  userLng: number,
+  lang: Language | string = 'ja'
+): { preset: LocationPreset; distanceKm: number } {
+  const presets = getLocalizedPresets(lang);
+  let nearest = presets[0];
+  let minDistance = estimateRoadRoute(userLat, userLng, nearest.lat, nearest.lng).distanceKm;
 
-  for (const preset of START_LOCATION_PRESETS) {
-    const dist = calculateDistanceKm(userLat, userLng, preset.lat, preset.lng);
+  for (const preset of presets) {
+    const dist = estimateRoadRoute(userLat, userLng, preset.lat, preset.lng).distanceKm;
     if (dist < minDistance) {
       minDistance = dist;
       nearest = preset;
@@ -139,7 +229,7 @@ export const CURATED_PRESET_COURSES: ModelCourse[] = [
     durationLabel: '1日（約7時間）',
     estimatedTotalHours: '約 7.0 時間',
     recommendedTransport: 'レンタカー・車（推奨）',
-    totalDistanceKm: 34.5,
+    totalDistanceKm: 48.5,
     estimatedBudgetAdult: 4200,
     tags: ['王道定番', '絶景オーシャンビュー', '名物グルメ', '歴史町歩き'],
     startLocationName: '宮崎空港・青島方面（北側）',
@@ -156,7 +246,7 @@ export const CURATED_PRESET_COURSES: ModelCourse[] = [
         durationMinutes: 90,
         activityNote: 'モアイ像の前で記念撮影＆園内ラウンドカートで青い海を見下ろす丘の上へドライブ',
         transferNoteBefore: '宮崎方面より国道220号（日南海岸フェニックスロード）を南下',
-        transferMinutesBefore: 30,
+        transferMinutesBefore: 35,
       },
       {
         spotId: 'spot-udo-shrine',
@@ -164,7 +254,7 @@ export const CURATED_PRESET_COURSES: ModelCourse[] = [
         durationMinutes: 60,
         activityNote: '海食洞窟に鎮座する朱塗り本殿を参拝。崖下の「亀石」枡形へ運玉を投げ入れる名物祈願！',
         transferNoteBefore: '車で約10分（日南海岸を南へ）',
-        transferMinutesBefore: 10,
+        transferMinutesBefore: 8,
       },
       {
         spotId: 'spot-katsuo-aburi',
@@ -193,7 +283,7 @@ export const CURATED_PRESET_COURSES: ModelCourse[] = [
     durationLabel: '夕方〜夜（約6時間）',
     estimatedTotalHours: '約 6.0 時間',
     recommendedTransport: '車 または タクシー利用',
-    totalDistanceKm: 28.0,
+    totalDistanceKm: 11.2,
     estimatedBudgetAdult: 6400,
     tags: ['夕景サンセット', '夜温泉', 'クラフトビール', '星空・天の川'],
     startLocationName: '油津港・油津駅周辺',
@@ -247,7 +337,7 @@ export const CURATED_PRESET_COURSES: ModelCourse[] = [
     durationLabel: '1日（約6.5時間）',
     estimatedTotalHours: '約 6.5 時間',
     recommendedTransport: 'レンタカー・車',
-    totalDistanceKm: 42.0,
+    totalDistanceKm: 64.5,
     estimatedBudgetAdult: 5500,
     tags: ['SUP・マリン', '森林セラピー', '大自然リフレッシュ', '南国スイーツ'],
     startLocationName: '日南海岸エリア',
@@ -271,7 +361,7 @@ export const CURATED_PRESET_COURSES: ModelCourse[] = [
         durationMinutes: 90,
         activityNote: '南国パノラマ展望レストランで海鮮丼ランチ＆濃厚な日南産完熟マンゴーソフトクリームを堪能',
         transferNoteBefore: '車で約30分（日南海岸を南へドライブ）',
-        transferMinutesBefore: 30,
+        transferMinutesBefore: 40,
       },
       {
         spotId: 'spot-inohae-valley',
@@ -279,7 +369,7 @@ export const CURATED_PRESET_COURSES: ModelCourse[] = [
         durationMinutes: 120,
         activityNote: '木漏れ日とマイナスイオンが降り注ぐ清流の苔散策。貴重な苔の絨毯と美しい滝に癒やされるトレッキング',
         transferNoteBefore: '車で約35分（北郷の山あいの渓谷へ）',
-        transferMinutesBefore: 35,
+        transferMinutesBefore: 45,
       },
     ],
   },
@@ -292,7 +382,7 @@ export const CURATED_PRESET_COURSES: ModelCourse[] = [
     durationLabel: '半日（約3.5時間）',
     estimatedTotalHours: '約 3.5 時間',
     recommendedTransport: 'レンタカー・車 または 観光バス',
-    totalDistanceKm: 16.0,
+    totalDistanceKm: 36.5,
     estimatedBudgetAdult: 1000,
     tags: ['半日ショート', '絶景', 'パワースポット', '初心者向け'],
     startLocationName: '宮崎空港・日南海岸北側',
@@ -307,7 +397,7 @@ export const CURATED_PRESET_COURSES: ModelCourse[] = [
         durationMinutes: 105,
         activityNote: 'モアイ像7体との記念写真や丘の上の絶景ブランコ。南国の風を感じながら園内を散策',
         transferNoteBefore: '宮崎方面より国道220号南下',
-        transferMinutesBefore: 20,
+        transferMinutesBefore: 42,
       },
       {
         spotId: 'spot-udo-shrine',
@@ -315,11 +405,36 @@ export const CURATED_PRESET_COURSES: ModelCourse[] = [
         durationMinutes: 90,
         activityNote: '荒波の打ち寄せる岩窟の中へ。朱塗り本殿で参拝し、亀石の背中に運玉を投げ入れる運試し！',
         transferNoteBefore: '車で約10分',
-        transferMinutesBefore: 10,
+        transferMinutesBefore: 8,
       },
     ],
   },
 ];
+
+export function getLocalizedCuratedCourses(lang: Language | string = 'ja'): ModelCourse[] {
+  const curatedT = getAppViewT(lang).course.curatedCourses;
+  return CURATED_PRESET_COURSES.map((course) => {
+    const ct = curatedT[course.id as keyof typeof curatedT];
+    if (!ct) return course;
+    return {
+      ...course,
+      title: ct.title,
+      catchphrase: ct.catchphrase,
+      description: ct.description,
+      durationLabel: ct.durationLabel,
+      estimatedTotalHours: ct.estimatedTotalHours,
+      recommendedTransport: ct.recommendedTransport,
+      tags: ct.tags,
+      startLocationName: ct.startLocationName,
+      highlights: ct.highlights,
+      steps: course.steps.map((step, idx) => ({
+        ...step,
+        activityNote: ct.steps[idx]?.activityNote ?? step.activityNote,
+        transferNoteBefore: ct.steps[idx]?.transferNoteBefore ?? step.transferNoteBefore,
+      })),
+    };
+  });
+}
 
 // Dynamic Smart Model Course Generator
 export function generateSmartCourse(params: {
@@ -329,17 +444,20 @@ export function generateSmartCourse(params: {
   transport: TransportMode;
   preferences: TripPreference[];
   startTime?: string;
+  lang?: Language | string;
 }): ModelCourse {
-  const { startLocationId, gpsCoords, duration, transport, preferences, startTime = '09:30' } = params;
+  const { startLocationId, gpsCoords, duration, transport, preferences, startTime = '09:30', lang = 'ja' } = params;
+  const presets = getLocalizedPresets(lang);
+  const dyn = getAppViewT(lang).course.dynamic;
 
   // Determine actual starting point and base coordinates
-  let startPreset = START_LOCATION_PRESETS.find((p) => p.id === startLocationId) || START_LOCATION_PRESETS[0];
+  let startPreset = presets.find((p) => p.id === startLocationId) || presets[0];
   let startDisplayName = startPreset.shortLabel;
 
   if (startLocationId === 'current_gps' && gpsCoords) {
-    const nearest = findNearestPreset(gpsCoords.latitude, gpsCoords.longitude);
+    const nearest = findNearestPreset(gpsCoords.latitude, gpsCoords.longitude, lang);
     startPreset = nearest.preset;
-    startDisplayName = `現在地付近（最寄：${nearest.preset.shortLabel}）`;
+    startDisplayName = fmt(dyn.gpsStartPrefix, { label: nearest.preset.shortLabel });
   }
 
   // Determine maximum stops based on duration
@@ -349,10 +467,10 @@ export function generateSmartCourse(params: {
   const scoredSpots = nichinanSpotsData.map((spot) => {
     let score = 0;
     const coords = SPOT_COORDINATES[spot.id] || { lat: startPreset.lat, lng: startPreset.lng };
-    const distToStart = calculateDistanceKm(startPreset.lat, startPreset.lng, coords.lat, coords.lng);
+    const distToStart = estimateRoadRoute(startPreset.lat, startPreset.lng, coords.lat, coords.lng).distanceKm;
 
     // Proximity score: closer spots are favored initially
-    score += Math.max(0, 40 - distToStart);
+    score += Math.max(0, 45 - distToStart);
 
     // Preference matching
     if (preferences.includes('scenic') && spot.category === 'sightseeing') score += 35;
@@ -395,7 +513,7 @@ export function generateSmartCourse(params: {
     }
   }
 
-  // Order spots by geographical chain from starting location
+  // Order spots by geographical road-distance chain from starting location
   const orderedSpots: NichinanSpot[] = [];
   let currentLat = startPreset.lat;
   let currentLng = startPreset.lng;
@@ -406,7 +524,7 @@ export function generateSmartCourse(params: {
     let minD = 9999;
     for (let i = 0; i < remaining.length; i++) {
       const c = SPOT_COORDINATES[remaining[i].id] || { lat: currentLat, lng: currentLng };
-      const d = calculateDistanceKm(currentLat, currentLng, c.lat, c.lng);
+      const d = estimateRoadRoute(currentLat, currentLng, c.lat, c.lng).distanceKm;
       if (d < minD) {
         minD = d;
         nearestIndex = i;
@@ -419,25 +537,33 @@ export function generateSmartCourse(params: {
     currentLng = nextCoords.lng;
   }
 
-  // Calculate timelines and step details
+  // Calculate timelines and step details using realistic road distance & travel time
   const [startHour, startMin] = startTime.split(':').map(Number);
   let currentClockMinutes = (startHour || 9) * 60 + (startMin || 30);
   let totalDistance = 0;
+  let totalElapsedMinutes = 0;
   let totalBudget = 0;
 
+  const modeLabel = transport === 'car' ? dyn.modeCar : transport === 'bus' ? dyn.modeBus : dyn.modeBike;
   const steps: CourseStep[] = [];
   let prevLat = startPreset.lat;
   let prevLng = startPreset.lng;
 
   for (let i = 0; i < orderedSpots.length; i++) {
-    const spot = orderedSpots[i];
+    const rawSpot = orderedSpots[i];
+    const spot = getLocalizedSpot(rawSpot, lang as Language);
     const spotCoords = SPOT_COORDINATES[spot.id] || { lat: prevLat, lng: prevLng };
-    const stepDist = calculateDistanceKm(prevLat, prevLng, spotCoords.lat, spotCoords.lng);
+    const route = estimateRoadRoute(prevLat, prevLng, spotCoords.lat, spotCoords.lng);
+    const stepDist = route.distanceKm;
     totalDistance += stepDist;
 
     // Transfer time based on transport mode
-    const speedKmH = transport === 'car' ? 38 : transport === 'bus' ? 24 : 14;
-    const transferMins = Math.max(10, Math.round((stepDist / speedKmH) * 60));
+    const transferMins =
+      transport === 'car'
+        ? route.carMinutes
+        : transport === 'bus'
+        ? Math.max(route.carMinutes + 4, Math.round((stepDist / 26) * 60))
+        : Math.max(3, Math.round((stepDist / 14) * 60));
     currentClockMinutes += transferMins;
 
     const startH = Math.floor(currentClockMinutes / 60);
@@ -446,6 +572,7 @@ export function generateSmartCourse(params: {
     const endClockMins = currentClockMinutes + durationMins;
     const endH = Math.floor(endClockMins / 60);
     const endM = endClockMins % 60;
+    totalElapsedMinutes += transferMins + durationMins;
 
     const formatTime = (h: number, m: number) =>
       `${String(h % 24).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
@@ -458,14 +585,14 @@ export function generateSmartCourse(params: {
 
     const transferNote =
       i === 0
-        ? `${startDisplayName}から${transport === 'car' ? '車' : transport === 'bus' ? 'バス' : '自転車'}で約${transferMins}分（約${stepDist}km）`
-        : `前のスポットから${transport === 'car' ? '車' : transport === 'bus' ? 'バス' : '自転車'}で約${transferMins}分（約${stepDist}km）`;
+        ? fmt(dyn.transferFirst, { start: startDisplayName, mode: modeLabel, mins: transferMins, dist: stepDist })
+        : fmt(dyn.transferNext, { mode: modeLabel, mins: transferMins, dist: stepDist });
 
     steps.push({
       spotId: spot.id,
       timeSlot,
       durationMinutes: durationMins,
-      activityNote: spot.daytimeHighlight || spot.description.slice(0, 50) + '...',
+      activityNote: spot.daytimeHighlight || spot.description.slice(0, 60) + '...',
       transferNoteBefore: transferNote,
       transferMinutesBefore: transferMins,
     });
@@ -475,44 +602,43 @@ export function generateSmartCourse(params: {
   }
 
   // Create catchy dynamic title
-  const prefNames = preferences.map((p) => {
-    switch (p) {
-      case 'scenic':
-        return '絶景';
-      case 'historic':
-        return '歴史・城下町';
-      case 'gourmet':
-        return '名物グルメ';
-      case 'night_stars':
-        return '夜景・星空';
-      case 'activity':
-        return 'アクティビティ';
-      case 'family':
-        return 'ファミリー';
-    }
+  const prefNames = preferences.map((p) => dyn.prefNames[p]);
+  const durationName = dyn.durationNames[duration];
+  const transportName = dyn.transportNames[transport];
+  const themesText = prefNames.slice(0, 2).join(' & ') || dyn.defaultTheme;
+  const localizedSpotNames = orderedSpots.map((s) => getLocalizedSpot(s, lang as Language).name).slice(0, 3).join(' · ');
+
+  const title = fmt(dyn.titleTemplate, {
+    start: startDisplayName,
+    themes: themesText,
+    duration: durationName,
+    transport: transportName,
+  });
+  const catchphrase = fmt(dyn.catchphraseTemplate, {
+    start: startDisplayName,
+    spots: localizedSpotNames,
   });
 
-  const durationName = duration === 'half_day' ? '半日コース' : duration === 'full_day' ? '1日満喫コース' : 'ナイト探訪＆ステイコース';
-  const transportName = transport === 'car' ? 'ドライブ' : transport === 'bus' ? 'バス旅' : 'ポタリング';
-  const title = `【${startDisplayName}発】日南${prefNames.slice(0, 2).join('＆') || '名所'} ${durationName}（${transportName}）`;
-  const catchphrase = `${startDisplayName}からスタートし、${orderedSpots.map((s) => s.name).slice(0, 3).join('・')}をスムーズに巡る最適ルート！`;
-
-  const totalHours = Math.round((totalDistance / (transport === 'car' ? 35 : 18) + (steps.length * 1.2)) * 10) / 10;
+  const totalHours = Math.round((totalElapsedMinutes / 60) * 10) / 10;
 
   return {
     id: `custom-course-${Date.now()}`,
     title,
     catchphrase,
-    description: `あなたの出発地「${startDisplayName}」と好みに合わせて自動編成された日南観光モデルコースです。無駄な往復を抑えた順路設計で、${transportName}に最適なスケジュールです。`,
+    description: fmt(dyn.descTemplate, { start: startDisplayName, transport: transportName }),
     duration,
     durationLabel: durationName,
-    estimatedTotalHours: `約 ${totalHours} 時間`,
-    recommendedTransport: transport === 'car' ? 'レンタカー・自家用車' : transport === 'bus' ? '路線バス・観光周遊バス' : '自転車・E-Bike',
+    estimatedTotalHours: fmt(dyn.approxHoursTemplate, { hours: totalHours }),
+    recommendedTransport:
+      transport === 'car' ? dyn.recTransportCar : transport === 'bus' ? dyn.recTransportBus : dyn.recTransportBike,
     totalDistanceKm: Math.round(totalDistance * 10) / 10,
     estimatedBudgetAdult: totalBudget > 0 ? totalBudget : 1500,
     tags: [startDisplayName, durationName, transportName, ...prefNames],
     startLocationName: startDisplayName,
     steps,
-    highlights: orderedSpots.map((s) => `${s.name}（${s.area}）: ${s.daytimeHighlight.slice(0, 45)}`),
+    highlights: orderedSpots.map((s) => {
+      const loc = getLocalizedSpot(s, lang as Language);
+      return `${loc.name} (${loc.area}): ${loc.daytimeHighlight.slice(0, 55)}`;
+    }),
   };
 }

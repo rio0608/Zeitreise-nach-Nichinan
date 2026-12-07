@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { TimeTheme, ScenicSlide } from '../types';
 import { nichinanDaytimeSlides } from '../data/initialData';
 import { Language, UI_TRANSLATIONS, getSpotTranslation } from '../i18n/translations';
+import { getAppViewT, fmt } from '../i18n/appViewTranslations';
 import {
   Sun,
   Sunset,
@@ -114,11 +115,14 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
 
   const currentSlide: ScenicSlide = slides[currentSlideIndex] || slides[0];
   const t = UI_TRANSLATIONS[currentLanguage] || UI_TRANSLATIONS.ja;
+  const av = getAppViewT(currentLanguage);
   const slideTrans =
     currentLanguage !== 'ja' && currentSlide
       ? getSpotTranslation(currentSlide.spotId, currentLanguage)
       : null;
   const slideTitle = slideTrans?.name || currentSlide?.title || '';
+  const slideSubTitle = slideTrans?.slideSubTitle || currentSlide?.subTitle || '';
+  const slideTag = slideTrans?.slideTag || currentSlide?.tag || '';
   const slideArea = slideTrans?.area || currentSlide?.area || '';
   const slideHighlight = slideTrans?.daytimeHighlight || currentSlide?.highlight || '';
 
@@ -135,10 +139,10 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
       onMouseLeave={() => setIsHovered(false)}
       onKeyDown={handleKeyDown}
       tabIndex={0}
-      aria-label="日南 観光絶景スライダー"
+      aria-label={av.slider.ariaLabel}
     >
       {/* =========================================================================
-          REAL PHOTOGRAPHIC SLIDER (実際の日南観光スポット写真スライド)
+          REAL PHOTOGRAPHIC SLIDER
          ========================================================================= */}
       <div
         className="relative w-full overflow-hidden"
@@ -150,6 +154,11 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
           {/* Photos Slides Stack with Crossfade */}
           {slides.map((slide, idx) => {
             const isActive = idx === currentSlideIndex;
+            const itemTrans =
+              currentLanguage !== 'ja'
+                ? getSpotTranslation(slide.spotId, currentLanguage)
+                : null;
+            const itemAlt = `${itemTrans?.name || slide.title} - ${itemTrans?.slideSubTitle || slide.subTitle}`;
             return (
               <div
                 key={slide.id}
@@ -160,7 +169,7 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
               >
                 <img
                   src={slide.imageUrl}
-                  alt={`${slide.title} - ${slide.subTitle}`}
+                  alt={itemAlt}
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover object-[center_35%] transition-opacity duration-700 ease-out"
                   onError={(e) => {
@@ -199,17 +208,17 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
                 {theme === 'day' ? (
                   <>
                     <Sun className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-yellow-300 shrink-0" />
-                    <span>昼モード（青い海と太陽｜06:00〜15:59）</span>
+                    <span>{av.slider.dayBadge}</span>
                   </>
                 ) : theme === 'sunset' ? (
                   <>
                     <Sunset className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-200 shrink-0" />
-                    <span>夕方サンセット（茜色の水平線・日没 {sunsetTime}）</span>
+                    <span>{fmt(av.slider.sunsetBadgePrefix, { sunsetTime })}</span>
                   </>
                 ) : (
                   <>
                     <Moon className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-indigo-300 shrink-0" />
-                    <span>夜モード（竹灯籠＆満天の星｜18:00〜）</span>
+                    <span>{av.slider.nightBadge}</span>
                   </>
                 )}
               </div>
@@ -225,7 +234,7 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
                       : 'text-slate-300 hover:text-white'
                   }`}
                 >
-                  全{allSlides.length}スポット
+                  {fmt(av.slider.allCountLabel, { count: allSlides.length })}
                 </button>
                 <button
                   type="button"
@@ -236,7 +245,7 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
                       : 'text-slate-300 hover:text-white'
                   }`}
                 >
-                  ☀️ 昼
+                  {av.slider.dayShort}
                 </button>
                 <button
                   type="button"
@@ -247,7 +256,7 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
                       : 'text-slate-300 hover:text-white'
                   }`}
                 >
-                  🌇 夕方
+                  {av.slider.sunsetShort}
                 </button>
                 <button
                   type="button"
@@ -258,7 +267,7 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
                       : 'text-slate-300 hover:text-white'
                   }`}
                 >
-                  🌙 夜
+                  {av.slider.nightShort}
                 </button>
               </div>
             </div>
@@ -275,8 +284,8 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
             onTouchStart={(e) => e.stopPropagation()}
             onTouchEnd={(e) => e.stopPropagation()}
             className="absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2 z-30 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center backdrop-blur-md border border-white/30 transition-all hover:scale-105 active:scale-95 shadow-xl cursor-pointer"
-            aria-label="前の絶景写真へ"
-            title="前の絶景写真へ"
+            aria-label={av.slider.prevLabel}
+            title={av.slider.prevLabel}
           >
             <ChevronLeft className="w-6 h-6" />
           </button>
@@ -291,8 +300,8 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
             onTouchStart={(e) => e.stopPropagation()}
             onTouchEnd={(e) => e.stopPropagation()}
             className="absolute right-2.5 sm:right-3 top-1/2 -translate-y-1/2 z-30 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center backdrop-blur-md border border-white/30 transition-all hover:scale-105 active:scale-95 shadow-xl cursor-pointer"
-            aria-label="次の絶景写真へ"
-            title="次の絶景写真へ"
+            aria-label={av.slider.nextLabel}
+            title={av.slider.nextLabel}
           >
             <ChevronRight className="w-6 h-6" />
           </button>
@@ -310,7 +319,7 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
             <div className="space-y-1 max-w-2xl text-left">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-[11px] font-bold text-amber-300 bg-amber-950/80 border border-amber-500/40 px-2 py-0.5 rounded-md backdrop-blur-xs">
-                  {currentSlide.tag}
+                  {slideTag}
                 </span>
                 <span className="text-[11px] text-white/90 font-medium flex items-center gap-1 bg-white/10 sm:bg-black/40 px-2 py-0.5 rounded-md backdrop-blur-xs">
                   <MapPin className="w-3 h-3 text-sky-400" />
@@ -318,7 +327,7 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
                 </span>
               </div>
 
-              <h3 className="text-lg sm:text-2xl md:text-3xl font-extrabold text-white tracking-tight drop-shadow-lg flex items-center gap-2">
+              <h3 className="text-lg sm:text-2xl md:text-3xl font-extrabold text-white tracking-tight drop-shadow-lg flex items-center gap-2" title={slideSubTitle}>
                 <span>{slideTitle}</span>
               </h3>
 
@@ -338,7 +347,7 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
                   <CalendarCheck className="w-3.5 h-3.5" />
                   <span>
                     {currentSlide.reservationType === 'group_only'
-                      ? t.bookGroupTicket || '団体・事前予約する'
+                      ? t.bookGroupTicket || t.bookTicket
                       : t.bookTicket}
                   </span>
                 </button>
@@ -350,7 +359,7 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
                   onClick={() => onSelectSpot(currentSlide.spotId)}
                   className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/20 hover:bg-white/30 text-white text-xs font-bold backdrop-blur-md border border-white/30 transition-all hover:scale-105 active:scale-95 shadow-md cursor-pointer"
                 >
-                  <span>{currentLanguage === 'ja' ? 'スポット詳細へ' : t.showSpotDetails}</span>
+                  <span>{av.slider.detailsBtn}</span>
                 </button>
               )}
             </div>
@@ -360,38 +369,51 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
           <div className="mt-3 sm:mt-3.5 pt-2 border-t border-white/15 flex items-center justify-end gap-3">
             {/* Slide Thumbnail Dots (Interactive) */}
             <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto max-w-full">
-              {slides.map((s, idx) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setCurrentSlideIndex(idx)}
-                  className={`h-2 sm:h-2.5 rounded-full transition-all duration-300 shrink-0 cursor-pointer ${
-                    idx === currentSlideIndex
-                      ? 'w-6 sm:w-8 bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.8)]'
-                      : 'w-2 sm:w-2.5 bg-white/40 hover:bg-white/80'
-                  }`}
-                  title={`${idx + 1}: ${s.title}`}
-                  aria-label={`スライド ${idx + 1}: ${s.title}`}
-                />
-              ))}
+              {slides.map((s, idx) => {
+                const dotTrans =
+                  currentLanguage !== 'ja'
+                    ? getSpotTranslation(s.spotId, currentLanguage)
+                    : null;
+                const dotTitle = dotTrans?.name || s.title;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setCurrentSlideIndex(idx)}
+                    className={`h-2 sm:h-2.5 rounded-full transition-all duration-300 shrink-0 cursor-pointer ${
+                      idx === currentSlideIndex
+                        ? 'w-6 sm:w-8 bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.8)]'
+                        : 'w-2 sm:w-2.5 bg-white/40 hover:bg-white/80'
+                    }`}
+                    title={`${idx + 1}: ${dotTitle}`}
+                    aria-label={fmt(av.slider.slideAriaPrefix, { num: idx + 1, title: dotTitle })}
+                  />
+                );
+              })}
             </div>
           </div>
         </div>
       </div>
 
       {/* =========================================================================
-          INTERACTIVE THUMBNAIL BAR (ALL 11 SPOTS QUICK JUMP)
+          INTERACTIVE THUMBNAIL BAR (ALL SPOTS QUICK JUMP)
          ========================================================================= */}
       <div className="bg-slate-950/95 border-t border-slate-800 px-4 py-2.5 sm:px-6">
         <div className="flex items-center justify-between gap-3 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
           <div className="flex items-center gap-2 text-xs text-slate-400 font-bold shrink-0">
             <Camera className="w-3.5 h-3.5 text-amber-400" />
-            <span className="hidden sm:inline">全スポット写真一覧 ({slides.length}):</span>
+            <span className="hidden sm:inline">{fmt(av.slider.allPhotosHeading, { count: slides.length })}</span>
           </div>
 
           <div className="flex items-center gap-2 overflow-x-auto">
             {slides.map((slide, idx) => {
               const isSelected = idx === currentSlideIndex;
+              const thumbTrans =
+                currentLanguage !== 'ja'
+                  ? getSpotTranslation(slide.spotId, currentLanguage)
+                  : null;
+              const thumbTitle = thumbTrans?.name || slide.title;
+              const thumbArea = thumbTrans?.area || slide.area;
               return (
                 <button
                   key={slide.id}
@@ -407,13 +429,13 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
                 >
                   <img
                     src={slide.imageUrl}
-                    alt={slide.title}
+                    alt={thumbTitle}
                     referrerPolicy="no-referrer"
                     className="w-8 h-6 sm:w-10 sm:h-7 object-cover rounded-md shrink-0 border border-white/10"
                   />
                   <div className="max-w-[120px] sm:max-w-[140px] truncate">
-                    <p className="text-[11px] font-bold leading-tight truncate">{slide.title}</p>
-                    <p className="text-[9px] text-slate-400 truncate">{slide.area}</p>
+                    <p className="text-[11px] font-bold leading-tight truncate">{thumbTitle}</p>
+                    <p className="text-[9px] text-slate-400 truncate">{thumbArea}</p>
                   </div>
                 </button>
               );

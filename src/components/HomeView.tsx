@@ -1,9 +1,18 @@
-import React, { useState, useMemo, useCallback } from 'react';
-import { NichinanSpot, OperationInfo, TimeTheme, SpotTimeFilter, SpotCategory, CongestionLevel, LiveCongestionInfo } from '../types';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import {
+  NichinanSpot,
+  OperationInfo,
+  TimeTheme,
+  SpotTimeFilter,
+  SpotCategory,
+  CongestionLevel,
+  LiveCongestionInfo,
+  SpotOperatingStatus,
+} from '../types';
 import { NichinanScenicVisual } from './NichinanScenicVisual';
 import { SpotCard } from './SpotCard';
 import { calculateLiveCongestion, getSpotDistanceInfo, getNichinanTrafficOverview } from '../services/congestionService';
-import { calculateDistanceKm, SPOT_COORDINATES } from '../services/coursePlannerService';
+import { fetchSpotOperatingStatus } from '../services/operatingStatusService';
 import { storageService } from '../services/storageService';
 import {
   Sun,
@@ -31,6 +40,7 @@ import {
   Heart,
 } from 'lucide-react';
 import { Language, UI_TRANSLATIONS, getLocalizedSpot } from '../i18n/translations';
+import { getAppViewT, fmt, AppViewTranslation } from '../i18n/appViewTranslations';
 
 interface HomeViewProps {
   operationInfo: OperationInfo;
@@ -44,13 +54,20 @@ interface HomeViewProps {
   currentLanguage?: Language;
 }
 
+type PresetLocId = keyof AppViewTranslation['homeExtra']['presetLocations'];
+
 // Preset departure locations for easy one-click testing or when browser GPS permission is denied
-const PRESET_LOCATIONS: { id: string; name: string; lat: number; lng: number }[] = [
-  { id: 'nichinan-stn', name: '日南駅', lat: 31.6025, lng: 131.3789 },
-  { id: 'miyazaki-apt', name: '宮崎ブーゲンビリア空港', lat: 31.8767, lng: 131.4489 },
-  { id: 'obi-castle', name: '飫肥城下町', lat: 31.6288, lng: 131.3524 },
-  { id: 'udo-shrine', name: '鵜戸神宮', lat: 31.6508, lng: 131.4667 },
+const PRESET_LOCATIONS: { id: PresetLocId; lat: number; lng: number }[] = [
+  { id: 'nichinan-stn', lat: 31.6028, lng: 131.3812 },
+  { id: 'miyazaki-apt', lat: 31.8772, lng: 131.4486 },
+  { id: 'obi-castle', lat: 31.6292, lng: 131.3503 },
+  { id: 'udo-shrine', lat: 31.6505, lng: 131.4667 },
 ];
+
+type LocationNoticeState =
+  | { type: 'error'; kind: 'gpsNotSupported' | 'gpsFailed' | 'gpsDenied' }
+  | { type: 'success'; kind: 'gpsLocated' }
+  | { type: 'success'; kind: 'preset'; presetId: PresetLocId };
 
 export const HomeView: React.FC<HomeViewProps> = ({
   operationInfo,
@@ -64,6 +81,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   currentLanguage = 'ja',
 }) => {
   const t = UI_TRANSLATIONS[currentLanguage] || UI_TRANSLATIONS.ja;
+  const av = getAppViewT(currentLanguage);
   // Tab filter: 'all' | 'day' | 'sunset' | 'night'
   const [timeFilter, setTimeFilter] = useState<SpotTimeFilter>('all');
   const [onlyFavorites, setOnlyFavorites] = useState<boolean>(false);
@@ -72,7 +90,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
   );
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [onlyReservationRequired, setOnlyReservationRequired] = useState<boolean>(false);
+  const [onlyOpenNow, setOnlyOpenNow] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [operatingStatusMap, setOperatingStatusMap] = useState<Map<string, SpotOperatingStatus>>(
+    () => new Map()
+  );
   const spotResultsRef = React.useRef<HTMLDivElement | null>(null);
 
   const scrollToSpotResults = useCallback(() => {
@@ -86,6 +108,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     setTimeFilter('all');
     setSelectedCategory('all');
     setOnlyReservationRequired(false);
+    setOnlyOpenNow(false);
     setCongestionFilter('all');
     setSearchQuery('');
     setSortBy('default');
@@ -123,20 +146,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [userLocation, setUserLocation] = useState<{
     latitude: number;
     longitude: number;
-    label?: string;
+    labelType: 'gps' | 'preset';
+    presetId?: PresetLocId;
   } | null>(null);
   const [isLocating, setIsLocating] = useState<boolean>(false);
-  const [locationNotice, setLocationNotice] = useState<{
-    type: 'success' | 'info' | 'error';
-    text: string;
-  } | null>(null);
+  const [locationNotice, setLocationNotice] = useState<LocationNoticeState | null>(null);
 
   // Request user GPS location
   const handleRequestLocation = useCallback(() => {
     if (!navigator.geolocation) {
       setLocationNotice({
         type: 'error',
-        text: 'お使いのブラウザは位置情報取得に対応していません。下記の代表地点をお選びください。',
+        kind: 'gpsNotSupported',
       });
       return;
     }
@@ -149,24 +170,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
         setUserLocation({
           latitude: pos.coords.latitude,
           longitude: pos.coords.longitude,
-          label: '現在地（GPS）',
+          labelType: 'gps',
         });
         setIsLocating(false);
         setLocationNotice({
           type: 'success',
-          text: '現在地を取得しました！各スポットカードに距離と車での移動時間をリアルタイム表示しています。',
+          kind: 'gpsLocated',
         });
         setSortBy('nearest');
       },
       (err) => {
         setIsLocating(false);
-        let errorMsg = '位置情報の取得に失敗しました。';
-        if (err.code === err.PERMISSION_DENIED) {
-          errorMsg = '位置情報の利用が許可されていませんでした。下記の代表地点（日南駅・空港など）から選択できます。';
-        }
         setLocationNotice({
           type: 'error',
-          text: errorMsg,
+          kind: err.code === err.PERMISSION_DENIED ? 'gpsDenied' : 'gpsFailed',
         });
       },
       { timeout: 10000, enableHighAccuracy: true, maximumAge: 60000 }
@@ -174,15 +191,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
   }, []);
 
   // Preset location handler
-  const handleSelectPresetLocation = (preset: typeof PRESET_LOCATIONS[0]) => {
+  const handleSelectPresetLocation = (preset: (typeof PRESET_LOCATIONS)[number]) => {
     setUserLocation({
       latitude: preset.lat,
       longitude: preset.lng,
-      label: preset.name,
+      labelType: 'preset',
+      presetId: preset.id,
     });
     setLocationNotice({
       type: 'success',
-      text: `出発地を「${preset.name}」に設定しました。各スポットへの距離・移動時間を計算しています。`,
+      kind: 'preset',
+      presetId: preset.id,
     });
     setSortBy('nearest');
     scrollToSpotResults();
@@ -197,9 +216,37 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
   };
 
-  // Manual refresh of live congestion
+  // Load & auto-sync live operating status for all spots
+  const loadOperatingStatuses = useCallback(
+    async (forceRefresh = false) => {
+      const results = await Promise.all(
+        spots.map(async (spot) => {
+          const st = await fetchSpotOperatingStatus(spot.id, currentLanguage, forceRefresh);
+          return [spot.id, st] as const;
+        })
+      );
+      setOperatingStatusMap(new Map(results));
+    },
+    [spots, currentLanguage]
+  );
+
+  useEffect(() => {
+    loadOperatingStatuses(false);
+    const onDataUpdate = () => {
+      loadOperatingStatuses(false);
+    };
+    window.addEventListener('nichinan_data_update', onDataUpdate);
+    window.addEventListener('storage', onDataUpdate);
+    return () => {
+      window.removeEventListener('nichinan_data_update', onDataUpdate);
+      window.removeEventListener('storage', onDataUpdate);
+    };
+  }, [loadOperatingStatuses]);
+
+  // Manual refresh of live congestion & weather/operating status
   const handleRefreshCongestion = () => {
     setIsRefreshingCongestion(true);
+    loadOperatingStatuses(true);
     setTimeout(() => {
       setCongestionRefreshVersion((v) => v + 1);
       const d = new Date();
@@ -214,13 +261,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
   React.useEffect(() => {
     const timer = setInterval(() => {
       setCongestionRefreshVersion((v) => v + 1);
+      loadOperatingStatuses(false);
       const d = new Date();
       setLastRefreshedAt(
         `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`
       );
     }, 45000);
     return () => clearInterval(timer);
-  }, []);
+  }, [loadOperatingStatuses]);
 
   // Congestion mapping for all spots with real-time location & seed
   const congestionMap = useMemo(() => {
@@ -233,13 +281,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
             ? { latitude: userLocation.latitude, longitude: userLocation.longitude }
             : null,
           refreshSeed: congestionRefreshVersion,
+          lang: currentLanguage,
         })
       );
     });
     return map;
-  }, [spots, congestionRefreshVersion, userLocation]);
+  }, [spots, congestionRefreshVersion, userLocation, currentLanguage]);
 
-  // Congestion summary counts
+  // Congestion & operating summary counts
   const congestionCounts = useMemo(() => {
     let smooth = 0;
     let moderate = 0;
@@ -252,6 +301,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
     });
     return { smooth, moderate, busy };
   }, [spots, congestionMap]);
+
+  const operatingCounts = useMemo(() => {
+    let open = 0;
+    let closed = 0;
+    spots.forEach((s) => {
+      const st = operatingStatusMap.get(s.id);
+      if (!st) return;
+      if (st.isOpen) open++;
+      else closed++;
+    });
+    return { open, closed };
+  }, [spots, operatingStatusMap]);
 
   // Filter spots & sort
   const filteredSpots = useMemo(() => {
@@ -282,6 +343,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
         }
       }
 
+      // Open Now filter
+      if (onlyOpenNow) {
+        const op = operatingStatusMap.get(spot.id);
+        if (op && !op.isOpen) {
+          return false;
+        }
+      }
+
       // Live Congestion Filter
       if (congestionFilter !== 'all') {
         const cong = congestionMap.get(spot.id);
@@ -290,13 +359,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
         }
       }
 
-      // Search query
+      // Search query (matches both localized active language and original Japanese fields)
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        const matchName = spot.name.toLowerCase().includes(q);
+        const loc = getLocalizedSpot(spot, currentLanguage);
+        const matchName =
+          spot.name.toLowerCase().includes(q) || loc.name.toLowerCase().includes(q);
         const matchKana = spot.kana.toLowerCase().includes(q);
-        const matchArea = spot.area.toLowerCase().includes(q);
-        const matchTag = spot.tags.some((t) => t.toLowerCase().includes(q));
+        const matchArea =
+          spot.area.toLowerCase().includes(q) || loc.area.toLowerCase().includes(q);
+        const matchTag =
+          spot.tags.some((tag) => tag.toLowerCase().includes(q)) ||
+          loc.tags.some((tag: string) => tag.toLowerCase().includes(q));
         if (!matchName && !matchKana && !matchArea && !matchTag) {
           return false;
         }
@@ -333,11 +407,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
     timeFilter,
     selectedCategory,
     onlyReservationRequired,
+    onlyOpenNow,
+    operatingStatusMap,
     congestionFilter,
     searchQuery,
     sortBy,
     userLocation,
     congestionMap,
+    currentLanguage,
   ]);
 
   // Spots requiring reservation for quick-booking highlight
@@ -381,14 +458,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div className="absolute top-0 right-0 w-64 h-64 bg-white/35 rounded-full blur-2xl pointer-events-none" />
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1.5 max-w-xl">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/85 backdrop-blur-xs text-amber-900 border border-amber-300 text-[11px] font-bold">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/85 backdrop-blur-xs text-amber-900 border border-amber-300 text-xs font-bold">
               <Sparkles className="w-3.5 h-3.5 text-orange-500" />
               <span>{t.courseBadge}</span>
             </div>
             <h3 className="text-base sm:text-lg font-black tracking-tight leading-snug text-slate-950">
               {t.courseTitle}
             </h3>
-            <p className="text-xs text-slate-800 leading-relaxed font-medium">
+            <p className="text-xs sm:text-sm text-slate-800 leading-relaxed font-medium">
               {t.courseDesc}
             </p>
           </div>
@@ -443,6 +520,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {reservationSpots.slice(0, 3).map((spot) => {
             const locSpot = getLocalizedSpot(spot, currentLanguage);
+            const quickStatus = operatingStatusMap.get(spot.id);
             return (
               <div
                 key={spot.id}
@@ -466,11 +544,28 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <div>
                     <h4 className="text-xs font-bold text-slate-900 line-clamp-1">{locSpot.name}</h4>
                     <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">{locSpot.area}</p>
-                    {spot.reservationType === 'group_only' && (
-                      <span className="inline-block mt-1 text-[10px] font-bold text-sky-800 bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded">
-                        {t.groupBookingTag || '個人不要・団体のみ要予約'}
-                      </span>
-                    )}
+                    <div className="flex flex-wrap items-center gap-1 mt-1">
+                      {quickStatus && (
+                        <span
+                          className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                            quickStatus.code === 'open'
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : quickStatus.code === 'caution'
+                              ? 'bg-amber-50 text-amber-900 border-amber-300'
+                              : quickStatus.code === 'closed_hours'
+                              ? 'bg-slate-100 text-slate-700 border-slate-300'
+                              : 'bg-rose-50 text-rose-800 border-rose-200'
+                          }`}
+                        >
+                          {quickStatus.badgeLabel}
+                        </span>
+                      )}
+                      {spot.reservationType === 'group_only' && (
+                        <span className="inline-block text-[10px] font-bold text-sky-800 bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded">
+                          {t.groupBookingTag}
+                        </span>
+                      )}
+                    </div>
                     <p className="text-xs font-extrabold text-amber-700 mt-1">
                       ¥{spot.reservationPriceAdult?.toLocaleString()}〜{' '}
                       <span className="text-[10px] font-normal text-slate-500">{t.adultUnit}</span>
@@ -483,7 +578,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   className="shrink-0 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
                 >
                   {spot.reservationType === 'group_only'
-                    ? t.bookGroupShort || '団体予約へ'
+                    ? t.bookGroupShort
                     : t.bookNowBtn}
                 </button>
               </div>
@@ -643,7 +738,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             />
             <span>{t.tabFavorites}</span>
             <span
-              className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
+              className={`px-1.5 py-0.5 rounded-full text-[11px] font-extrabold shrink-0 ${
                 onlyFavorites
                   ? 'bg-white/25 text-white'
                   : 'bg-rose-100 text-rose-700'
@@ -658,7 +753,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div className="bg-white text-slate-900 p-3.5 rounded-2xl border border-slate-200/80 flex flex-wrap items-center justify-between gap-3 text-xs">
           {/* Categories */}
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-slate-400 font-semibold text-[11px] shrink-0">{t.categoryLabel}</span>
+            <span className="text-slate-500 font-semibold text-xs shrink-0">{t.categoryLabel}</span>
             {[
               { id: 'all', label: t.catAll },
               { id: 'sightseeing', label: t.catSightseeing },
@@ -684,20 +779,36 @@ export const HomeView: React.FC<HomeViewProps> = ({
             ))}
           </div>
 
-          {/* Reservation Toggle & Search & Reset */}
+          {/* Open Now, Reservation Toggle & Search & Reset */}
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 sm:gap-3 w-full lg:w-auto sm:justify-end">
-            <label className="flex items-center gap-1.5 cursor-pointer select-none text-slate-700 font-bold shrink-0 self-start sm:self-auto">
-              <input
-                type="checkbox"
-                checked={onlyReservationRequired}
-                onChange={(e) => {
-                  setOnlyReservationRequired(e.target.checked);
-                  if (e.target.checked) scrollToSpotResults();
-                }}
-                className="rounded border-slate-300 text-amber-600 focus:ring-amber-500 w-4 h-4 cursor-pointer"
-              />
-              <span className="text-amber-800">{t.reservationOnly}</span>
-            </label>
+            <div className="flex flex-wrap items-center gap-3 self-start sm:self-auto">
+              <label className="flex items-center gap-1.5 cursor-pointer select-none text-slate-700 font-bold shrink-0">
+                <input
+                  id="chk-only-open-now"
+                  type="checkbox"
+                  checked={onlyOpenNow}
+                  onChange={(e) => {
+                    setOnlyOpenNow(e.target.checked);
+                    if (e.target.checked) scrollToSpotResults();
+                  }}
+                  className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 w-4 h-4 cursor-pointer"
+                />
+                <span className="text-emerald-800">{av.operatingStatus.filterOpenOnly}</span>
+              </label>
+
+              <label className="flex items-center gap-1.5 cursor-pointer select-none text-slate-700 font-bold shrink-0">
+                <input
+                  type="checkbox"
+                  checked={onlyReservationRequired}
+                  onChange={(e) => {
+                    setOnlyReservationRequired(e.target.checked);
+                    if (e.target.checked) scrollToSpotResults();
+                  }}
+                  className="rounded border-slate-300 text-amber-600 focus:ring-amber-500 w-4 h-4 cursor-pointer"
+                />
+                <span className="text-amber-800">{t.reservationOnly}</span>
+              </label>
+            </div>
 
             <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto">
               <div className="relative flex-1 min-w-[140px] sm:flex-initial sm:w-44">
@@ -724,10 +835,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   type="button"
                   onClick={scrollToSpotResults}
                   className="shrink-0 inline-flex items-center gap-1 px-3 sm:px-2.5 py-2 sm:py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
-                  title="検索結果へ移動"
+                  title={av.homeExtra.searchBtnTitle}
                 >
                   <Search className="w-3.5 h-3.5" />
-                  <span>{currentLanguage === 'ja' ? '検索' : currentLanguage === 'zh' ? '搜索' : 'Go'}</span>
+                  <span>{av.common.searchBtn}</span>
                 </button>
 
                 <button
@@ -740,6 +851,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     timeFilter !== 'all' ||
                     onlyFavorites ||
                     onlyReservationRequired ||
+                    onlyOpenNow ||
                     congestionFilter !== 'all' ||
                     sortBy !== 'default'
                       ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-300 shadow-2xs'
@@ -748,7 +860,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   title={t.resetFilters}
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>{currentLanguage === 'ja' ? 'リセット' : currentLanguage === 'zh' ? '重置' : 'Reset'}</span>
+                  <span>{av.common.resetBtn}</span>
                 </button>
               </div>
             </div>
@@ -870,9 +982,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <Navigation className="w-4 h-4 text-orange-600 shrink-0" />
                   <div>
                     <span className="font-bold text-slate-900">
-                      {t.locationActive} {userLocation.label || 'GPS'}
+                      {t.locationActive}{' '}
+                      {userLocation.labelType === 'gps'
+                        ? av.homeExtra.gpsLabel
+                        : userLocation.presetId
+                        ? av.homeExtra.presetLocations[userLocation.presetId]
+                        : av.homeExtra.gpsLabel}
                     </span>
-                    <span className="text-[11px] text-slate-600 block sm:inline sm:ml-2">
+                    <span className="text-xs text-slate-600 block sm:inline sm:ml-2">
                       {t.locationCalculating}
                     </span>
                   </div>
@@ -891,7 +1008,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     type="button"
                     onClick={handleClearLocation}
                     className="p-1 rounded-lg hover:bg-amber-100 text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
-                    title="Clear location"
+                    title={av.homeExtra.clearLocationTitle}
+                    aria-label={av.homeExtra.clearLocationTitle}
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -912,15 +1030,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                 {/* Preset Options for quick test */}
                 <div className="flex items-center gap-1.5 flex-wrap text-xs">
-                  <span className="text-slate-700 font-medium text-[11px] shrink-0">{t.presetLabel}</span>
+                  <span className="text-slate-700 font-medium text-xs shrink-0">{t.presetLabel}</span>
                   {PRESET_LOCATIONS.map((preset) => (
                     <button
                       key={preset.id}
                       type="button"
                       onClick={() => handleSelectPresetLocation(preset)}
-                      className="px-2 py-0.5 rounded-lg bg-white/90 hover:bg-amber-100 text-slate-800 hover:text-slate-950 border border-amber-300 text-[11px] font-semibold transition-colors cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg bg-white/90 hover:bg-amber-100 text-slate-800 hover:text-slate-950 border border-amber-300 text-xs font-semibold transition-colors cursor-pointer"
                     >
-                      {preset.name}
+                      {av.homeExtra.presetLocations[preset.id]}
                     </button>
                   ))}
                 </div>
@@ -938,7 +1056,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
               >
                 <div className="flex items-center gap-1.5">
                   <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                  <span>{locationNotice.text}</span>
+                  <span>
+                    {locationNotice.kind === 'gpsNotSupported'
+                      ? av.homeExtra.gpsNotSupported
+                      : locationNotice.kind === 'gpsLocated'
+                      ? av.homeExtra.gpsLocatedNotice
+                      : locationNotice.kind === 'gpsDenied'
+                      ? av.homeExtra.gpsDeniedNotice
+                      : locationNotice.kind === 'gpsFailed'
+                      ? av.homeExtra.gpsFailedNotice
+                      : fmt(av.homeExtra.presetNotice, {
+                          name: av.homeExtra.presetLocations[locationNotice.presetId],
+                        })}
+                  </span>
                 </div>
                 <button
                   type="button"
@@ -956,7 +1086,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                 <Car className="w-4 h-4 text-orange-600" />
-                <span>Googleマップ連携 主要幹線・道路リアルタイム交通状況</span>
+                <span>{av.homeExtra.highwayTitle}</span>
               </span>
 
               {/* Direct Link to Google Maps Live Traffic */}
@@ -969,15 +1099,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-950 hover:text-slate-900 bg-amber-300 hover:bg-amber-400 px-2.5 py-1 rounded-lg border border-amber-500/50 shadow-2xs transition-colors"
-                title="Googleマップで日南全域の渋滞・混雑レイヤーを全画面で開く"
+                title={av.homeExtra.openTrafficMapTitle}
               >
-                <span>Googleマップ交通状況を開く</span>
+                <span>{av.homeExtra.openTrafficMap}</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              {getNichinanTrafficOverview(congestionRefreshVersion).map((highway, idx) => (
+              {getNichinanTrafficOverview(congestionRefreshVersion, currentLanguage).map((highway, idx) => (
                 <div
                   key={idx}
                   className="p-2.5 rounded-xl bg-white/90 border border-amber-200 flex flex-col justify-between text-xs space-y-1 shadow-2xs"
@@ -985,7 +1115,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <div className="flex items-center justify-between gap-1">
                     <span className="font-extrabold text-slate-900 truncate">{highway.name}</span>
                     <span
-                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                      className={`text-xs font-bold px-1.5 py-0.5 rounded shrink-0 ${
                         highway.status === 'congested'
                           ? 'bg-rose-100 text-rose-800'
                           : highway.status === 'moderate'
@@ -996,7 +1126,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       {highway.speedKmH}km/h
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-600 leading-snug">{highway.statusText}</p>
+                  <p className="text-xs text-slate-600 leading-snug">{highway.statusText}</p>
                 </div>
               ))}
             </div>
@@ -1006,7 +1136,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div className="pt-2.5 border-t border-amber-300/70 flex items-center justify-between gap-2 flex-wrap text-xs">
             <div className="flex items-center gap-1.5 flex-wrap">
               <ArrowUpDown className="w-3.5 h-3.5 text-orange-600" />
-              <span className="text-slate-700 text-[11px] font-semibold">{t.sortLabel}</span>
+              <span className="text-slate-700 text-xs font-semibold">{t.sortLabel}</span>
               <div className="inline-flex rounded-lg bg-white/90 p-0.5 border border-amber-300">
                 <button
                   type="button"
@@ -1014,7 +1144,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     setSortBy('default');
                     scrollToSpotResults();
                   }}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer ${
                     sortBy === 'default'
                       ? 'bg-amber-400 text-slate-950 shadow-2xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -1032,7 +1162,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     }
                     scrollToSpotResults();
                   }}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer ${
                     sortBy === 'nearest'
                       ? 'bg-amber-400 text-slate-950 shadow-2xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -1047,7 +1177,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     setSortBy('least_crowded');
                     scrollToSpotResults();
                   }}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer ${
                     sortBy === 'least_crowded'
                       ? 'bg-amber-400 text-slate-950 shadow-2xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -1059,7 +1189,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
 
             {/* Active filtered count */}
-            <span className="text-[11px] text-slate-700 font-medium">
+            <span className="text-xs text-slate-700 font-medium">
               {t.displayCount} <strong className="text-slate-950 font-extrabold">{filteredSpots.length}</strong> / {spots.length} {t.itemsCount}
             </span>
           </div>
@@ -1069,7 +1199,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div
           id="spot-results-anchor"
           ref={spotResultsRef}
-          className="scroll-mt-28 sm:scroll-mt-24 pt-1 flex items-center justify-between gap-2 text-xs"
+          className="scroll-mt-28 sm:scroll-mt-24 pt-1 flex items-center justify-between gap-2 flex-wrap text-xs"
         >
           <span
             className={`font-bold flex items-center gap-1.5 ${
@@ -1093,6 +1223,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
               {t.itemsCount}
             </span>
           </span>
+
+          {operatingStatusMap.size > 0 && (
+            <span
+              className={`font-semibold px-2.5 py-1 rounded-lg border ${
+                currentTheme === 'night'
+                  ? 'bg-slate-900/90 border-slate-700 text-slate-200'
+                  : 'bg-white border-slate-200 text-slate-700'
+              }`}
+            >
+              {fmt(av.operatingStatus.summaryOpenCount, {
+                open: operatingCounts.open,
+                closed: operatingCounts.closed,
+              })}
+            </span>
+          )}
         </div>
 
         {/* Active Bookmarked Spots Filtered View Banner */}
@@ -1135,6 +1280,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 currentTheme={currentTheme}
                 onBookSpot={(s) => onGoToBooking(s)}
                 liveCongestion={congestionMap.get(spot.id)}
+                operatingStatus={operatingStatusMap.get(spot.id)}
                 userLocation={userLocation}
                 onRequestLocation={handleRequestLocation}
                 currentLanguage={currentLanguage}
