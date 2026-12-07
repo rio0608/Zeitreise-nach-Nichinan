@@ -12,7 +12,7 @@ if [[ "${EUID}" -ne 0 ]]; then
   exit 1
 fi
 
-if [[ ! -f "${SOURCE_DIR}/package-lock.json" ]]; then
+if [[ ! -f "${SOURCE_DIR}/package.json" ]]; then
   echo "Run this script from a cloned nichinan-tourism repository." >&2
   exit 1
 fi
@@ -63,6 +63,7 @@ if [[ "${SOURCE_DIR}" != "${APP_DIR}" ]]; then
     --exclude='node_modules/' \
     --exclude='dist/' \
     --exclude='.data/' \
+    --exclude='.env' \
     "${SOURCE_DIR}/" "${APP_DIR}/"
 fi
 
@@ -125,6 +126,10 @@ nginx -t
 chown -R root:root "${APP_DIR}"
 install -d -o "${SERVICE_USER}" -g "${SERVICE_USER}" -m 0750 "${APP_DIR}/.data"
 chown -R "${SERVICE_USER}:${SERVICE_USER}" "${APP_DIR}/.data"
+if [[ -f "${APP_DIR}/.env" ]]; then
+  chown "root:${SERVICE_USER}" "${APP_DIR}/.env"
+  chmod 0640 "${APP_DIR}/.env"
+fi
 
 systemctl daemon-reload
 systemctl enable nichinan-tourism
@@ -137,7 +142,7 @@ certbot --nginx --non-interactive --agree-tos --redirect \
   --email "${EMAIL}" --domain "${DOMAIN}"
 
 curl --fail --silent --show-error --retry 10 --retry-connrefused \
-  --retry-delay 3 "https://${DOMAIN}/api/health"
+  --retry-delay 3 "https://${DOMAIN}/api/admin/status"
 echo
 echo "Deployment complete: https://${DOMAIN}"
 echo "Service status:"
