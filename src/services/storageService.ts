@@ -13,6 +13,7 @@ const MY_RESERVATIONS_KEY = 'nichinan_trip_my_reservations_v2';
 const SPOTS_STORAGE_KEY = 'nichinan_trip_spots_v2';
 const FAVORITES_STORAGE_KEY = 'nichinan_trip_favorites_v1';
 const SPOT_STATUS_OVERRIDES_KEY = 'nichinan_trip_spot_status_overrides_v1';
+const STAFF_ASSIGNED_SPOT_KEY = 'nichinan_staff_assigned_spot_v2';
 
 export const storageService = {
   getOperationInfo(): OperationInfo {
@@ -88,7 +89,20 @@ export const storageService = {
     try {
       const data = localStorage.getItem(RESERVATIONS_STORAGE_KEY);
       if (data) {
-        return JSON.parse(data);
+        const stored: Reservation[] = JSON.parse(data);
+        if (Array.isArray(stored)) {
+          // Merge missing sample reservations so all venues have sample bookings available
+          const existingIds = new Set(stored.map((r) => r.id));
+          const missingSamples = sampleReservations.filter((s) => !existingIds.has(s.id));
+          if (missingSamples.length > 0) {
+            const merged = [...stored, ...missingSamples];
+            try {
+              localStorage.setItem(RESERVATIONS_STORAGE_KEY, JSON.stringify(merged));
+            } catch {}
+            return merged;
+          }
+          return stored;
+        }
       }
     } catch {
       // ignore
@@ -100,6 +114,27 @@ export const storageService = {
       // ignore
     }
     return sampleReservations;
+  },
+
+  getStaffAssignedSpotId(): string | null {
+    try {
+      return localStorage.getItem(STAFF_ASSIGNED_SPOT_KEY) || null;
+    } catch {
+      return null;
+    }
+  },
+
+  setStaffAssignedSpotId(spotId: string | null): void {
+    try {
+      if (spotId) {
+        localStorage.setItem(STAFF_ASSIGNED_SPOT_KEY, spotId);
+      } else {
+        localStorage.removeItem(STAFF_ASSIGNED_SPOT_KEY);
+      }
+      window.dispatchEvent(new CustomEvent('nichinan_data_update'));
+    } catch {
+      // ignore
+    }
   },
 
   getMyReservationIds(): string[] {

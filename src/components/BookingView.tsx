@@ -812,6 +812,11 @@ export const BookingView: React.FC<BookingViewProps> = ({
                 type="date"
                 value={selectedDate}
                 min={todayStr}
+                max={(() => {
+                  const maxD = new Date();
+                  maxD.setMonth(maxD.getMonth() + 1);
+                  return getLocalDateStr(maxD);
+                })()}
                 onChange={(e) => handleDateChange(e.target.value)}
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
               />

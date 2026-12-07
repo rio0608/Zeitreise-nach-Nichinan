@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import jsQR from 'jsqr';
-import { Reservation } from '../types';
+import { Reservation, NichinanSpot } from '../types';
 import { storageService } from '../services/storageService';
 import {
   Camera,
@@ -15,6 +15,8 @@ import {
   ShieldCheck,
   ArrowLeft,
   Receipt,
+  Store,
+  Ban,
 } from 'lucide-react';
 import { Language, getSpotTranslation } from '../i18n/translations';
 import { getAppViewT, fmt } from '../i18n/appViewTranslations';
@@ -24,6 +26,8 @@ interface QrScannerModalProps {
   onClose: () => void;
   onScanSuccess: (reservation: Reservation) => void;
   reservations: Reservation[];
+  spots?: NichinanSpot[];
+  assignedSpotId?: string | null;
   currentLanguage?: Language;
 }
 
@@ -34,8 +38,17 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   onClose,
   onScanSuccess,
   reservations,
+  spots = [],
+  assignedSpotId,
   currentLanguage = 'ja',
 }) => {
+  const activeAssignedSpotId =
+    assignedSpotId !== undefined ? assignedSpotId : storageService.getStaffAssignedSpotId();
+  const assignedSpot = spots.find((s) => s.id === activeAssignedSpotId);
+  const assignedSpotName = assignedSpot
+    ? getSpotTranslation(assignedSpot.id, currentLanguage)?.name || assignedSpot.name
+    : '';
+
   const [manualCode, setManualCode] = useState<string>('');
   const [modalPhase, setModalPhase] = useState<ScannerPhase>('scan');
   const [activeTicket, setActiveTicket] = useState<Reservation | null>(null);
@@ -308,6 +321,17 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
         return;
       }
 
+      // Security check: If staff is registered to a specific venue, block other venues' tickets!
+      if (activeAssignedSpotId && resolved.spotId !== activeAssignedSpotId) {
+        const targetSpotName =
+          getSpotTranslation(resolved.spotId, currentLanguage)?.name || resolved.spotName;
+        const myName = assignedSpotName || '自施設';
+        setScanError(
+          `⚠️ 受付不可: このチケットは「${targetSpotName}」の予約です。当施設（${myName}）のチケットではないため受付・決済できません。`
+        );
+        return;
+      }
+
       setScanError('');
       playScanBeep();
       if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
@@ -323,7 +347,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
       setSelectedPaymentMethod(resolved.paymentMethod || 'paypay');
       setModalPhase('payment');
     },
-    [currentLanguage, resolveReservationFromCode, stopCamera]
+    [currentLanguage, resolveReservationFromCode, stopCamera, activeAssignedSpotId, assignedSpotName]
   );
 
   // Real-time QR code detection specifically focused on the center reticle frame
@@ -454,13 +478,20 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   };
 
   const handleSimulateScanNext = () => {
-    const validRes =
-      reservations.find((r) => r.status === 'valid') ||
-      storageService.getAllReservations().find((r) => r.status === 'valid');
+    const all = storageService.getAllReservations();
+    const validRes = activeAssignedSpotId
+      ? reservations.find((r) => r.status === 'valid' && r.spotId === activeAssignedSpotId) ||
+        all.find((r) => r.status === 'valid' && r.spotId === activeAssignedSpotId) ||
+        reservations.find((r) => r.status === 'valid')
+      : reservations.find((r) => r.status === 'valid') ||
+        all.find((r) => r.status === 'valid');
+
     if (validRes) {
       handleQrRecognized(validRes.ticketNumber);
     } else {
-      const sunmesseLoc = getSpotTranslation('spot-sunmesse', currentLanguage);
+      const targetSpotId = activeAssignedSpotId || 'spot-sunmesse';
+      const targetSpot = spots.find((s) => s.id === targetSpotId);
+      const spotLoc = getSpotTranslation(targetSpotId, currentLanguage);
       let bookedAtStr = new Date().toLocaleString('ja-JP');
       try {
         bookedAtStr = new Date().toLocaleString(currentLanguage || 'ja-JP');
@@ -470,8 +501,8 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
       const demoRes: Reservation = {
         id: `NCN-${Date.now()}`,
         ticketNumber: `NCN-${Math.floor(1000 + Math.random() * 9000)}`,
-        spotId: 'spot-sunmesse',
-        spotName: sunmesseLoc?.name || 'SunMesse Nichinan',
+        spotId: targetSpotId,
+        spotName: spotLoc?.name || targetSpot?.name || 'SunMesse Nichinan',
         customerName: av.booking.defaultCustomerName,
         phone: '090-0000-0000',
         date: new Date().toISOString().split('T')[0],
@@ -479,8 +510,8 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
         timeRange: '11:00 - 12:00',
         adultCount: 2,
         childCount: 0,
-        selectedOption: sunmesseLoc?.reservationOptions?.[0]
-          ? `${sunmesseLoc.reservationOptions[0]} (2${av.common.guestUnit})`
+        selectedOption: spotLoc?.reservationOptions?.[0]
+          ? `${spotLoc.reservationOptions[0]} (2${av.common.guestUnit})`
           : av.booking.basicPlanNoOptions,
         totalAmount: 2800,
         paymentMethod: 'paypay',
@@ -494,6 +525,12 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
 
   const handleConfirmPayment = () => {
     if (!activeTicket) return;
+    if (activeAssignedSpotId && activeTicket.spotId !== activeAssignedSpotId) {
+      setScanError(
+        `⚠️ 受付不可: 「${activeTicket.spotName}」のチケットは当施設（${assignedSpotName}）では受付・決済できません。`
+      );
+      return;
+    }
     const paidRes = storageService.completeReservationPayment(activeTicket, selectedPaymentMethod);
     playSuccessChime();
     setActiveTicket(paidRes);
@@ -520,9 +557,17 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <div className="min-w-0 pr-2">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-sky-600 bg-sky-50 px-2 py-0.5 rounded-md">
-              {s.scannerBadge}
-            </span>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-sky-600 bg-sky-50 px-2 py-0.5 rounded-md">
+                {s.scannerBadge}
+              </span>
+              {assignedSpot && (
+                <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-300 flex items-center gap-1">
+                  <Store className="w-3 h-3 text-emerald-600" />
+                  <span>{assignedSpotName} 専任受付中</span>
+                </span>
+              )}
+            </div>
             <h3 className="text-sm sm:text-lg font-bold text-slate-900 mt-1 flex items-center gap-1.5 truncate">
               {modalPhase === 'scan' ? (
                 <>

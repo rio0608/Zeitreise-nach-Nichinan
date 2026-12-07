@@ -54,6 +54,9 @@ export default function App() {
   const [staffToken, setStaffToken] = useState<string | null>(null);
   const isAdminLoggedIn = Boolean(staffToken);
   const [isQrScannerOpen, setIsQrScannerOpen] = useState<boolean>(false);
+  const [assignedSpotId, setAssignedSpotId] = useState<string | null>(() =>
+    storageService.getStaffAssignedSpotId()
+  );
 
   // Auto theme detection according to time
   const getAutoTheme = useCallback((): TimeTheme => {
@@ -94,6 +97,7 @@ export default function App() {
     setSpots(storageService.getSpots());
     setReservations(storageService.getAllReservations());
     setMyReservationIds(storageService.getMyReservationIds());
+    setAssignedSpotId(storageService.getStaffAssignedSpotId());
   }, []);
 
   useEffect(() => {
@@ -234,6 +238,8 @@ export default function App() {
             reservations={reservations}
             spots={spots}
             staffToken={staffToken}
+            assignedSpotId={assignedSpotId}
+            onAssignSpot={(id) => setAssignedSpotId(id)}
             onTokenUpdated={(newToken) => setStaffToken(newToken)}
             onOpenScanner={() => setIsQrScannerOpen(true)}
             onLogout={() => {
@@ -311,6 +317,8 @@ export default function App() {
           reloadData();
         }}
         reservations={reservations}
+        spots={spots}
+        assignedSpotId={assignedSpotId}
         currentLanguage={currentLanguage}
       />
 
