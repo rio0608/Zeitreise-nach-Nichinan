@@ -174,3 +174,11 @@ export interface ModelCourse {
   weatherAdaptedNote?: string;
   containsMarineOrExposed?: boolean;
 }
+
+export interface GoogleUser {
+  uid: string;
+  email: string;
+  name: string;
+  photoURL: string;
+}
+

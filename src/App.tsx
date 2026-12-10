@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { TimeTheme, OperationInfo, Reservation, NichinanSpot } from './types';
+import { TimeTheme, OperationInfo, Reservation, NichinanSpot, GoogleUser } from './types';
 import { storageService } from './services/storageService';
 import { Header } from './components/Header';
 import { HomeView } from './components/HomeView';
@@ -15,6 +15,7 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { QrScannerModal } from './components/QrScannerModal';
 import { HelpGuideModal } from './components/HelpGuideModal';
 import { CoursePlanView } from './components/CoursePlanView';
+import { UserLoginScreen } from './components/UserLoginScreen';
 import { Language, isSupportedLanguage, UI_TRANSLATIONS } from './i18n/translations';
 import { getAppViewT } from './i18n/appViewTranslations';
 import { Palmtree, MapPin, HelpCircle } from 'lucide-react';
@@ -45,6 +46,28 @@ export default function App() {
   const [reservations, setReservations] = useState<Reservation[]>(storageService.getAllReservations());
   const [myReservationIds, setMyReservationIds] = useState<string[]>(storageService.getMyReservationIds());
   const [selectedBookingSpot, setSelectedBookingSpot] = useState<NichinanSpot | null>(null);
+
+  const [currentUser, setCurrentUser] = useState<GoogleUser | null>(() => {
+    try {
+      const saved = localStorage.getItem('nichinan_google_user');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return null;
+  });
+
+  const handleLoginSuccess = (user: GoogleUser) => {
+    setCurrentUser(user);
+    try {
+      localStorage.setItem('nichinan_google_user', JSON.stringify(user));
+    } catch {}
+  };
+
+  const handleLogout = () => {
+    setCurrentUser(null);
+    try {
+      localStorage.removeItem('nichinan_google_user');
+    } catch {}
+  };
 
   // Help guide modal state
   const [isHelpModalOpen, setIsHelpModalOpen] = useState<boolean>(false);
@@ -199,6 +222,16 @@ export default function App() {
   const t = UI_TRANSLATIONS[currentLanguage] || UI_TRANSLATIONS.ja;
   const av = getAppViewT(currentLanguage);
 
+  if (!currentUser) {
+    return (
+      <UserLoginScreen
+        onLoginSuccess={handleLoginSuccess}
+        onOpenAdminModal={() => setIsAdminLoginOpen(true)}
+        currentLanguage={currentLanguage}
+      />
+    );
+  }
+
   return (
     <div
       className={`min-h-screen transition-colors duration-700 font-sans ${
@@ -239,6 +272,8 @@ export default function App() {
         onGoToBooking={() => handleGoToBooking()}
         currentLanguage={currentLanguage}
         onSetLanguage={handleSetLanguage}
+        currentUser={currentUser}
+        onLogout={handleLogout}
       />
 
       {/* Main Container */}

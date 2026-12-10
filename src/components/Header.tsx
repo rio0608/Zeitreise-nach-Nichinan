@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { TimeTheme } from '../types';
+import { TimeTheme, GoogleUser } from '../types';
 import { Language, UI_TRANSLATIONS, SUPPORTED_LANGUAGES } from '../i18n/translations';
 import { getAppViewT } from '../i18n/appViewTranslations';
 import {
@@ -12,6 +12,8 @@ import {
   ChevronDown,
   Check,
   X,
+  LogOut,
+  User as UserIcon,
 } from 'lucide-react';
 import nichinanMascotIcon from '../assets/images/nichinan_yuruchara_icon_1794187068875.jpg';
 
@@ -28,6 +30,8 @@ interface HeaderProps {
   onGoToBooking: () => void;
   currentLanguage: Language;
   onSetLanguage: (lang: Language) => void;
+  currentUser?: GoogleUser | null;
+  onLogout?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -42,6 +46,8 @@ export const Header: React.FC<HeaderProps> = ({
   onGoToBooking,
   currentLanguage,
   onSetLanguage,
+  currentUser,
+  onLogout,
 }) => {
   const t = UI_TRANSLATIONS[currentLanguage] || UI_TRANSLATIONS.ja;
   const av = getAppViewT(currentLanguage);
@@ -374,6 +380,28 @@ export const Header: React.FC<HeaderProps> = ({
                 <ShieldCheck className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                 <span className="truncate">{t.navAdmin}</span>
               </button>
+
+              {/* Logged in Google User Profile Badge */}
+              {currentUser && (
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/90 border border-amber-300 text-xs text-slate-800 shadow-2xs">
+                  <img
+                    src={currentUser.photoURL}
+                    alt={currentUser.name}
+                    className="w-5 h-5 rounded-full object-cover border border-amber-300 shrink-0"
+                  />
+                  <span className="font-bold truncate max-w-[90px] sm:max-w-[120px]">{currentUser.name}</span>
+                  {onLogout && (
+                    <button
+                      type="button"
+                      onClick={onLogout}
+                      className="p-1 rounded-full hover:bg-amber-100 text-slate-600 hover:text-slate-900 cursor-pointer"
+                      title="ログアウト"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
