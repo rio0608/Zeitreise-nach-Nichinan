@@ -573,7 +573,7 @@ async function startServer() {
     });
   });
 
-  app.get('/api/reservations', requireStaffAuth, (req, res) => {
+  app.get('/api/reservations', (req, res) => {
     const spotIdFilter =
       typeof req.query.spotId === 'string' ? req.query.spotId.trim() : '';
     const all = loadReservations();

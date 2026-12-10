@@ -379,6 +379,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2 self-end sm:self-auto w-full sm:w-auto">
+          {/* Sync Reservations Button */}
+          <button
+            type="button"
+            onClick={async () => {
+              await storageService.fetchAllReservationsFromServer();
+              onRefresh();
+              setSaveToast('すべての予約データを同期しました');
+              setTimeout(() => setSaveToast(''), 2500);
+            }}
+            className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs shadow-md transition-all cursor-pointer"
+            title="他アカウントの予約も含めて最新の予約を同期します"
+          >
+            <RefreshCw className="w-4 h-4" />
+            <span>予約同期</span>
+          </button>
+
           {/* Quick QR Scanner Button */}
           <button
             id="btn-admin-open-qr-scanner"

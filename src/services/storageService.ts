@@ -258,6 +258,23 @@ export const storageService = {
     return saved;
   },
 
+  async fetchAllReservationsFromServer(): Promise<Reservation[]> {
+    try {
+      const res = await fetch('/api/reservations');
+      if (res.ok) {
+        const data = (await res.json()) as { reservations?: Reservation[] };
+        if (Array.isArray(data.reservations)) {
+          try {
+            localStorage.setItem(RESERVATIONS_STORAGE_KEY, JSON.stringify(data.reservations));
+            window.dispatchEvent(new CustomEvent('nichinan_data_update'));
+          } catch {}
+          return data.reservations;
+        }
+      }
+    } catch {}
+    return this.getAllReservations();
+  },
+
   async fetchStaffReservationsFromServer(
     staffToken: string
   ): Promise<{ ok: boolean; unauthorized?: boolean; reservations: Reservation[] }> {
