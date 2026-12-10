@@ -17,21 +17,86 @@ export const UserLoginScreen: React.FC<UserLoginScreenProps> = ({
   currentLanguage = 'ja',
 }) => {
   const [isSigningIn, setIsSigningIn] = useState<boolean>(false);
-  const [mockEmail, setMockEmail] = useState<string>('tourist.nichinan@gmail.com');
-  const [mockName, setMockName] = useState<string>('日南 太郎');
-  const [customLoginMode, setCustomLoginMode] = useState<boolean>(false);
+
+  // Remembered profile from localStorage if available (2nd time onwards), otherwise empty for first time
+  const [mockEmail, setMockEmail] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem('nichinan_saved_login_profile');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed?.email) return parsed.email;
+      }
+    } catch {}
+    return '';
+  });
+
+  const [mockName, setMockName] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem('nichinan_saved_login_profile');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed?.name) return parsed.name;
+      }
+    } catch {}
+    return '';
+  });
 
   const t = UI_TRANSLATIONS[currentLanguage] || UI_TRANSLATIONS.ja;
   const av = getAppViewT(currentLanguage);
 
-  const handleGoogleSignIn = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
+  const handleGoogleSignIn = (e: React.FormEvent) => {
+    e.preventDefault();
+    const emailTrimmed = mockEmail.trim();
+    const nameTrimmed = mockName.trim();
+
+    if (!nameTrimmed || !emailTrimmed) {
+      alert(
+        currentLanguage === 'ja'
+          ? 'お名前とGoogleメールアドレスを入力してください。'
+          : 'Please enter your name and Google email address.'
+      );
+      return;
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(emailTrimmed)) {
+      alert(
+        currentLanguage === 'ja'
+          ? '有効なGoogleアカウントのメールアドレス（例: user@gmail.com）を入力してください。'
+          : 'Please enter a valid Google email address (e.g. user@gmail.com).'
+      );
+      return;
+    }
+
+    const lowerEmail = emailTrimmed.toLowerCase();
+    if (
+      lowerEmail === 'test' ||
+      lowerEmail === 'abc' ||
+      lowerEmail === '123' ||
+      lowerEmail.length < 5 ||
+      !lowerEmail.includes('.')
+    ) {
+      alert(
+        currentLanguage === 'ja'
+          ? '実際に存在している有効なGoogleアカウント（@gmail.com等）のメールアドレスを入力してください。'
+          : 'Please enter a valid existing Google account email address.'
+      );
+      return;
+    }
+
     setIsSigningIn(true);
+    try {
+      localStorage.setItem(
+        'nichinan_saved_login_profile',
+        JSON.stringify({ name: mockName.trim(), email: mockEmail.trim() })
+      );
+    } catch {}
+
     setTimeout(() => {
       const newUser: GoogleUser = {
         uid: `google_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-        email: mockEmail.trim() || 'tourist.nichinan@gmail.com',
-        name: mockName.trim() || '日南 太郎',
+        email: mockEmail.trim(),
+        name: mockName.trim(),
         photoURL: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80',
       };
       setIsSigningIn(false);
@@ -64,14 +129,14 @@ export const UserLoginScreen: React.FC<UserLoginScreenProps> = ({
             </h1>
             <p className="text-xs text-sky-200 mt-1">
               {currentLanguage === 'ja'
-                ? '観光モデルコース・事前予約・過去のご利用履歴をGoogleアカウントで安全に同期します。'
-                : 'Sign in with Google to sync your tourist model courses, advance reservations & past history.'}
+                ? '初めての方は名前とメールアドレスをご入力ください。2回目以降は情報を記憶してスムーズにログインできます。'
+                : 'First-time users enter name & email. Future logins will remember your information.'}
             </p>
           </div>
         </div>
 
         {/* Features preview */}
-        <div className="grid grid-cols-3 gap-2 py-2 text-left">
+        <div className="grid grid-cols-3 gap-2 py-1 text-left">
           <div className="p-2.5 rounded-2xl bg-white/5 border border-white/10 text-[11px] space-y-1">
             <Ticket className="w-4 h-4 text-amber-400" />
             <div className="font-bold text-white">デジタル予約</div>
@@ -89,14 +154,41 @@ export const UserLoginScreen: React.FC<UserLoginScreenProps> = ({
           </div>
         </div>
 
-        {/* Google Sign In Button */}
-        <div className="space-y-3 pt-2">
+        {/* Google Sign In / Input Form */}
+        <form onSubmit={handleGoogleSignIn} className="space-y-3.5 text-left pt-1">
+          <div>
+            <label className="text-xs font-bold text-sky-200 block mb-1">
+              お名前（表示名） <span className="text-rose-400">*</span>
+            </label>
+            <input
+              type="text"
+              required
+              value={mockName}
+              onChange={(e) => setMockName(e.target.value)}
+              className="w-full px-4 py-2.5 rounded-xl bg-white/10 border border-white/20 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-400"
+              placeholder={currentLanguage === 'ja' ? '例：日南 太郎' : 'e.g. Taro Nichinan'}
+            />
+          </div>
+
+          <div>
+            <label className="text-xs font-bold text-sky-200 block mb-1">
+              Googleメールアドレス <span className="text-rose-400">*</span>
+            </label>
+            <input
+              type="email"
+              required
+              value={mockEmail}
+              onChange={(e) => setMockEmail(e.target.value)}
+              className="w-full px-4 py-2.5 rounded-xl bg-white/10 border border-white/20 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-400"
+              placeholder={currentLanguage === 'ja' ? '例：user@gmail.com' : 'e.g. user@gmail.com'}
+            />
+          </div>
+
           <button
             id="btn-google-signin"
-            type="button"
-            onClick={() => handleGoogleSignIn()}
+            type="submit"
             disabled={isSigningIn}
-            className="w-full py-4 px-6 rounded-2xl bg-white hover:bg-slate-100 text-slate-900 font-extrabold text-sm shadow-xl transition-all flex items-center justify-center gap-3 cursor-pointer group active:scale-95 disabled:opacity-70"
+            className="w-full py-3.5 px-6 rounded-2xl bg-white hover:bg-slate-100 text-slate-900 font-extrabold text-sm shadow-xl transition-all flex items-center justify-center gap-3 cursor-pointer group active:scale-95 disabled:opacity-70 mt-2"
           >
             <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
               <path
@@ -118,58 +210,21 @@ export const UserLoginScreen: React.FC<UserLoginScreenProps> = ({
             </svg>
             <span>{isSigningIn ? 'ログインしています...' : 'Googleアカウントでログイン'}</span>
           </button>
-
-          {!customLoginMode ? (
-            <button
-              type="button"
-              onClick={() => setCustomLoginMode(true)}
-              className="text-xs text-sky-300 hover:text-white underline font-semibold cursor-pointer"
-            >
-              アカウント名やメールアドレスを変更してログイン
-            </button>
-          ) : (
-            <form onSubmit={handleGoogleSignIn} className="p-3.5 bg-white/5 rounded-2xl border border-white/10 space-y-3 text-left">
-              <div className="text-xs font-bold text-amber-300">カスタムアカウント設定</div>
-              <div>
-                <label className="text-[11px] text-slate-300 block mb-1">お名前（表示名）</label>
-                <input
-                  type="text"
-                  value={mockName}
-                  onChange={(e) => setMockName(e.target.value)}
-                  className="w-full px-3 py-1.5 rounded-xl bg-white/10 border border-white/20 text-xs text-white"
-                  placeholder="例：日南 花子"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] text-slate-300 block mb-1">メールアドレス</label>
-                <input
-                  type="email"
-                  value={mockEmail}
-                  onChange={(e) => setMockEmail(e.target.value)}
-                  className="w-full px-3 py-1.5 rounded-xl bg-white/10 border border-white/20 text-xs text-white"
-                  placeholder="例：user@gmail.com"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={isSigningIn}
-                className="w-full py-2 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 text-xs font-bold transition-all cursor-pointer"
-              >
-                この設定でログイン
-              </button>
-            </form>
-          )}
-        </div>
+        </form>
 
         {/* Footer Admin Link */}
-        <div className="pt-2 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
+        <div className="pt-3 border-t border-white/10 flex items-center justify-between text-xs text-slate-300">
           <span>施設スタッフの方はこちら</span>
           <button
+            id="btn-footer-staff-login"
             type="button"
-            onClick={onOpenAdminModal}
-            className="text-amber-300 hover:text-white font-bold flex items-center gap-1 cursor-pointer"
+            onClick={(e) => {
+              e.preventDefault();
+              onOpenAdminModal();
+            }}
+            className="px-3.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-300 hover:text-white font-extrabold flex items-center gap-1.5 transition-all cursor-pointer shadow-sm active:scale-95"
           >
-            <ShieldCheck className="w-3.5 h-3.5" />
+            <ShieldCheck className="w-4 h-4 text-amber-400" />
             <span>スタッフ専用ログイン</span>
           </button>
         </div>

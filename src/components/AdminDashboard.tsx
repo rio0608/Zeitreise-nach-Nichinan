@@ -99,6 +99,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   useEffect(() => {
     window.scrollTo(0, 0);
     onRefresh();
+    const fetchAllReservationsFromServer = async () => {
+      try {
+        const headers: Record<string, string> = {};
+        if (staffToken) {
+          headers.Authorization = `Bearer ${staffToken}`;
+        }
+        const res = await fetch('/api/reservations', { headers });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.reservations)) {
+            try {
+              localStorage.setItem('nichinan_trip_reservations_v3', JSON.stringify(data.reservations));
+              window.dispatchEvent(new CustomEvent('nichinan_data_update'));
+              onRefresh();
+            } catch {}
+          }
+        }
+      } catch {}
+    };
+    void fetchAllReservationsFromServer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

@@ -224,11 +224,34 @@ export default function App() {
 
   if (!currentUser) {
     return (
-      <UserLoginScreen
-        onLoginSuccess={handleLoginSuccess}
-        onOpenAdminModal={() => setIsAdminLoginOpen(true)}
-        currentLanguage={currentLanguage}
-      />
+      <>
+        <UserLoginScreen
+          onLoginSuccess={handleLoginSuccess}
+          onOpenAdminModal={() => setIsAdminLoginOpen(true)}
+          currentLanguage={currentLanguage}
+        />
+        <AdminLoginModal
+          isOpen={isAdminLoginOpen}
+          onClose={() => setIsAdminLoginOpen(false)}
+          spots={spots}
+          onSuccess={(token, loggedInSpotId) => {
+            setIsAdminLoginOpen(false);
+            setStaffToken(token);
+            storageService.setStaffAssignedSpotId(loggedInSpotId);
+            setAssignedSpotId(loggedInSpotId);
+            const staffUser: GoogleUser = {
+              uid: `staff_${loggedInSpotId}`,
+              email: `staff_${loggedInSpotId}@nichinan.staff`,
+              name: `施設スタッフ (${spots.find((s) => s.id === loggedInSpotId)?.name || 'スタッフ'})`,
+              photoURL: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=120&auto=format&fit=crop&q=80',
+            };
+            handleLoginSuccess(staffUser);
+            setCurrentView('admin');
+            window.scrollTo(0, 0);
+          }}
+          currentLanguage={currentLanguage}
+        />
+      </>
     );
   }
 

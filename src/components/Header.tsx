@@ -370,16 +370,7 @@ export const Header: React.FC<HeaderProps> = ({
                 )}
               </button>
 
-              {/* Staff / Admin Login Button */}
-              <button
-                id="btn-header-admin-login"
-                onClick={onOpenAdmin}
-                className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-800 hover:bg-slate-900 text-amber-200 text-xs font-semibold border border-slate-700 transition-all cursor-pointer whitespace-nowrap"
-                title={t.navAdmin}
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span className="truncate">{t.navAdmin}</span>
-              </button>
+
 
               {/* Logged in Google User Profile Badge */}
               {currentUser && (
