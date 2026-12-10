@@ -124,6 +124,14 @@ export default function App() {
   }, []);
 
   const syncWithServer = useCallback(async () => {
+    try {
+      // Always fetch all reservations from server so bookings from other accounts/devices are immediately synced
+      const allServerReservations = await storageService.fetchAllReservationsFromServer();
+      if (Array.isArray(allServerReservations) && allServerReservations.length > 0) {
+        setReservations(allServerReservations);
+      }
+    } catch {}
+
     if (staffToken) {
       const res = await storageService.fetchStaffReservationsFromServer(staffToken);
       if (res.unauthorized) {
@@ -169,9 +177,14 @@ export default function App() {
 
     window.addEventListener('focus', handleFocus);
     document.addEventListener('visibilitychange', handleVisibility);
+    const pollInterval = setInterval(() => {
+      void syncWithServer();
+    }, 3000);
+
     return () => {
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleVisibility);
+      clearInterval(pollInterval);
     };
   }, [syncWithServer, currentView]);
 

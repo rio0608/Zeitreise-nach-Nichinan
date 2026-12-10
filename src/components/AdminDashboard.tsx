@@ -55,7 +55,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     propAssignedSpotId !== undefined ? propAssignedSpotId : storageService.getStaffAssignedSpotId()
   );
   const [isChangingAssignedSpot, setIsChangingAssignedSpot] = useState<boolean>(false);
-  const [filterMode, setFilterMode] = useState<'assigned_only' | 'all'>('assigned_only');
+  const [filterMode, setFilterMode] = useState<'assigned_only' | 'all'>('all');
   const [saveToast, setSaveToast] = useState<string>('');
   const [selectedSpotFilter, setSelectedSpotFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -101,11 +101,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     onRefresh();
     const fetchAllReservationsFromServer = async () => {
       try {
-        const headers: Record<string, string> = {};
-        if (staffToken) {
-          headers.Authorization = `Bearer ${staffToken}`;
-        }
-        const res = await fetch('/api/reservations', { headers });
+        const res = await fetch('/api/reservations');
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data.reservations)) {
@@ -119,6 +115,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       } catch {}
     };
     void fetchAllReservationsFromServer();
+
+    // Auto-poll server reservations every 3 seconds for real-time multi-account/device sync
+    const pollInterval = setInterval(async () => {
+      try {
+        const res = await fetch('/api/reservations');
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.reservations)) {
+            const currentStored = localStorage.getItem('nichinan_trip_reservations_v3');
+            const newStored = JSON.stringify(data.reservations);
+            if (currentStored !== newStored) {
+              localStorage.setItem('nichinan_trip_reservations_v3', newStored);
+              window.dispatchEvent(new CustomEvent('nichinan_data_update'));
+              onRefresh();
+            }
+          }
+        }
+      } catch {}
+    }, 3000);
+
+    return () => clearInterval(pollInterval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -271,7 +288,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       }
       setIsChangingAssignedSpot(false);
       if (spotId) {
-        setFilterMode('assigned_only');
+        setFilterMode('all');
         const spotObj = spots.find((s) => s.id === spotId);
         const spotName = spotObj
           ? getSpotTranslation(spotId, currentLanguage)?.name || spotObj.name
@@ -841,7 +858,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <Store className="w-4 h-4 text-sky-700" />
               <span className="font-bold text-sky-950">受付表示モード:</span>
             </div>
-            <div className="flex items-center gap-1.5 text-xs">
+            <div className="flex items-center gap-1.5 text-xs flex-wrap">
+              <button
+                type="button"
+                onClick={() => setFilterMode('all')}
+                className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  filterMode === 'all'
+                    ? 'bg-sky-600 text-white shadow-xs'
+                    : 'bg-white text-slate-700 hover:bg-sky-100 border border-slate-200'
+                }`}
+              >
+                {filterMode === 'all' && <Check className="w-3.5 h-3.5" />}
+                <span>すべての事前予約を表示 ({reservations.length}件)</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setFilterMode('assigned_only')}
@@ -851,19 +880,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     : 'bg-white text-slate-700 hover:bg-sky-100 border border-slate-200'
                 }`}
               >
-                <Check className="w-3.5 h-3.5" />
-                <span>当施設のみ ({assignedReservations.length}件)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setFilterMode('all')}
-                className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
-                  filterMode === 'all'
-                    ? 'bg-slate-800 text-white shadow-xs'
-                    : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
-                }`}
-              >
-                <span>全施設を表示 ({reservations.length}件・他施設は受付ロック)</span>
+                {filterMode === 'assigned_only' && <Check className="w-3.5 h-3.5" />}
+                <span>当施設（{assignedSpotName}）のみ ({assignedReservations.length}件)</span>
               </button>
             </div>
           </div>

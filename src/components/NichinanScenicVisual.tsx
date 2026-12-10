@@ -192,86 +192,15 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
             );
           })}
 
-          {/* Top Header Bar inside Visual */}
-          <div className="absolute top-3 inset-x-3 sm:top-5 sm:inset-x-6 z-20 flex items-center justify-between gap-2 pointer-events-none">
-            {/* Mode & Theme Badge + Filter Chips */}
-            <div className="flex items-center gap-2 flex-wrap pointer-events-auto">
-              <div
-                className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full backdrop-blur-md border text-white text-[10px] sm:text-xs font-bold shadow-lg ${
-                  theme === 'day'
-                    ? 'bg-sky-900/80 border-sky-300/50'
-                    : theme === 'sunset'
-                    ? 'bg-gradient-to-r from-orange-700/90 to-rose-700/90 border-orange-300/60'
-                    : 'bg-indigo-950/85 border-indigo-400/50'
-                }`}
-              >
-                {theme === 'day' ? (
-                  <>
-                    <Sun className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-yellow-300 shrink-0" />
-                    <span>{av.slider.dayBadge}</span>
-                  </>
-                ) : theme === 'sunset' ? (
-                  <>
-                    <Sunset className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-200 shrink-0" />
-                    <span>{fmt(av.slider.sunsetBadgePrefix, { sunsetTime })}</span>
-                  </>
-                ) : (
-                  <>
-                    <Moon className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-indigo-300 shrink-0" />
-                    <span>{av.slider.nightBadge}</span>
-                  </>
-                )}
-              </div>
-
-              {/* Slide Filter Pills: All | Day | Sunset | Night */}
-              <div className="hidden sm:inline-flex items-center p-0.5 rounded-full bg-black/65 backdrop-blur-md border border-white/15 text-[11px] font-semibold text-white">
-                <button
-                  type="button"
-                  onClick={() => setSlideCategoryFilter('all')}
-                  className={`px-2.5 py-0.5 rounded-full transition-colors cursor-pointer ${
-                    slideCategoryFilter === 'all'
-                      ? 'bg-white text-slate-950 font-bold'
-                      : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  {fmt(av.slider.allCountLabel, { count: allSlides.length })}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSlideCategoryFilter('day')}
-                  className={`px-2.5 py-0.5 rounded-full transition-colors cursor-pointer ${
-                    slideCategoryFilter === 'day'
-                      ? 'bg-sky-500 text-white font-bold'
-                      : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  {av.slider.dayShort}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSlideCategoryFilter('sunset')}
-                  className={`px-2.5 py-0.5 rounded-full transition-colors cursor-pointer ${
-                    slideCategoryFilter === 'sunset'
-                      ? 'bg-gradient-to-r from-orange-500 to-rose-500 text-white font-bold'
-                      : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  {av.slider.sunsetShort}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSlideCategoryFilter('night')}
-                  className={`px-2.5 py-0.5 rounded-full transition-colors cursor-pointer ${
-                    slideCategoryFilter === 'night'
-                      ? 'bg-indigo-600 text-white font-bold'
-                      : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  {av.slider.nightShort}
-                </button>
+          {/* Top Header Bar inside Visual: Only show time information if sunsetTime exists */}
+          {sunsetTime && (
+            <div className="absolute top-3 right-3 sm:top-5 sm:right-6 z-20 pointer-events-none">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full backdrop-blur-md bg-black/60 border border-white/20 text-white text-[11px] sm:text-xs font-bold shadow-lg">
+                <Sunset className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <span>日の入り {sunsetTime}</span>
               </div>
             </div>
-          </div>
+          )}
 
           {/* Left / Right Navigation Arrow Buttons (Always z-30, never covered by text!) */}
           <button
@@ -315,25 +244,11 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
         {/* Spot Details & Quick Actions: clean dark panel below photo on mobile, overlaid bottom bar with side clearance on sm+ */}
         <div className="relative sm:absolute sm:bottom-0 sm:inset-x-0 z-20 bg-slate-950/95 sm:bg-transparent p-4 sm:px-16 sm:pb-4 sm:pt-8 border-t border-white/10 sm:border-t-0 flex flex-col justify-end">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-            {/* Spot Information */}
-            <div className="space-y-1 max-w-2xl text-left">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[11px] font-bold text-amber-300 bg-amber-950/80 border border-amber-500/40 px-2 py-0.5 rounded-md backdrop-blur-xs">
-                  {slideTag}
-                </span>
-                <span className="text-[11px] text-white/90 font-medium flex items-center gap-1 bg-white/10 sm:bg-black/40 px-2 py-0.5 rounded-md backdrop-blur-xs">
-                  <MapPin className="w-3 h-3 text-sky-400" />
-                  {slideArea}
-                </span>
-              </div>
-
-              <h3 className="text-lg sm:text-2xl md:text-3xl font-extrabold text-white tracking-tight drop-shadow-lg flex items-center gap-2" title={slideSubTitle}>
+            {/* Spot Information: Only show title without subtitles or tags */}
+            <div className="text-left py-1">
+              <h3 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-white tracking-tight drop-shadow-lg">
                 <span>{slideTitle}</span>
               </h3>
-
-              <p className="text-xs sm:text-sm text-slate-200 line-clamp-2 drop-shadow font-medium leading-relaxed">
-                {slideHighlight}
-              </p>
             </div>
 
             {/* Action Buttons for this spot */}
@@ -435,7 +350,6 @@ export const NichinanScenicVisual: React.FC<NichinanScenicVisualProps> = ({
                   />
                   <div className="max-w-[120px] sm:max-w-[140px] truncate">
                     <p className="text-[11px] font-bold leading-tight truncate">{thumbTitle}</p>
-                    <p className="text-[9px] text-slate-400 truncate">{thumbArea}</p>
                   </div>
                 </button>
               );
