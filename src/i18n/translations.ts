@@ -56,13 +56,8 @@ export const SPOT_TRANSLATIONS: Record<string, Record<'en' | 'zh', SpotTranslati
         'Marvel at the 7 giant Moai statues standing against the deep blue Pacific ocean with rolling hills and panoramic sea vistas!',
       nighttimeHighlight:
         'At dusk, capture dramatic silhouettes of the Moai statues against the crimson horizon during magic hour.',
-      hours: '09:30 - 17:00 (Last entry 16:30)',
-      tags: ['Moai Statues', 'Ocean View', 'Power Spot', 'Cart Drive'],
-      reservationOptions: [
-        'General Admission',
-        'Admission + Priority Park Round Cart (+¥800)',
-        'Admission + Special Moai Soft-serve (+¥400)',
-      ],
+      hours: '09:30 - 17:00 (Last entry 16:30 / Closed Wed)',
+      tags: ['Moai Statues', 'Ocean View', 'Power Spot', 'Group Booking (15+)'],
     },
     zh: {
       name: '日南太阳花园（Sunmesse Nichinan）',
@@ -74,13 +69,8 @@ export const SPOT_TRANSLATIONS: Record<string, Record<'en' | 'zh', SpotTranslati
         '以深蓝太平洋为背景排开的7尊复刻摩艾石像，以及辽阔无际的南国全景大草原！',
       nighttimeHighlight:
         '黄昏时分，摩艾石像的剪影映照在绯红水平线上，是令人赞叹的绝美摄影时段。',
-      hours: '09:30 - 17:00（最后入园 16:30）',
-      tags: ['摩艾石像', '海景全景', '能量景点', '游园电瓶车'],
-      reservationOptions: [
-        '普通门票',
-        '门票＋园内游览电瓶车优先保障（+800日元）',
-        '门票＋摩艾特制冰淇淋（+400日元）',
-      ],
+      hours: '09:30 - 17:00（最后入园 16:30 / 周三休息）',
+      tags: ['摩艾石像', '海景全景', '能量景点', '15人以上团体预约'],
     },
   },
   'spot-udo-shrine': {
@@ -125,11 +115,6 @@ export const SPOT_TRANSLATIONS: Record<string, Record<'en' | 'zh', SpotTranslati
       hours: 'Facility visits: 09:30 - 17:00 / Night Lanterns: 18:00 - 21:30',
       nightHours: 'Bamboo Lantern Illumination 18:00 - 21:30 (Year-round)',
       tags: ['Little Kyoto of Kyushu', 'Samurai Residences', 'Bamboo Lantern Illumination', 'Obi-ten Gourmet'],
-      reservationOptions: [
-        'Town Walking & Eating Pass (with 5 vouchers)',
-        'Pass + Guided Historical Tour (+¥800)',
-        'Night Walking Japanese Paper Lantern Rental (+¥500)',
-      ],
     },
     zh: {
       name: '饫肥城下町与竹灯笼漫步（九州小京都）',
@@ -144,207 +129,154 @@ export const SPOT_TRANSLATIONS: Record<string, Record<'en' | 'zh', SpotTranslati
       hours: '设施参观 09:30 - 17:00 / 夜间竹灯笼点灯 18:00 - 21:30',
       nightHours: '竹灯笼点灯 18:00 - 21:30（全年常设）',
       tags: ['九州小京都', '武士宅邸', '竹灯笼夜景', '饫肥天美食'],
-      reservationOptions: [
-        '美食漫步地图＆5张特色美食兑换券',
-        '美食漫步券＋历史专业向导讲解（+800日元）',
-        '夜间漫步竹灯笼提灯租借（+500日元）',
-      ],
     },
   },
   'spot-ocean-kayak': {
     en: {
-      name: 'Nichinan Scenic Sea Kayak & Clear SUP Experience',
+      name: 'Sakaimatsu Beach Sea Kayak Experience',
       categoryLabel: 'Marine Activity',
-      area: 'Nichinan Coast / Futo Area',
+      area: 'Nichinan Coast / Nango Area',
       description:
-        'Glide across emerald and sapphire tropical waters along the Nichinan Coast Quasi-National Park with experienced guides on sea kayaks or 100% transparent SUP boards.',
+        'Guided sea kayaking across the calm, crystal-clear emerald waters of Sakaimatsu Beach along the Nichinan Coast Quasi-National Park (Seasonal Jul-Sep, ¥5,000).',
       daytimeHighlight:
-        'Paddle through crystal-clear emerald water to explore sea caves and strange volcanic coastal rocks with tropical fish below!',
-      nighttimeHighlight:
-        'Sunset tour floating peacefully as the golden sun sets into the ocean horizon.',
-      hours: 'Morning 09:30 / Afternoon 13:30 / Sunset 16:30 (Reservation required)',
-      tags: ['Clear SUP', 'Sea Kayaking', 'Crystal Waters', 'Instructor Included'],
-      reservationOptions: [
-        'Daytime Clear SUP & Snorkeling Tour',
-        'Sunset Dusk Sea Kayaking Tour (+¥500)',
-        'Free Waterproof Phone Case & Photo Data Included',
-      ],
+        'Paddle through crystal-clear emerald coastal waters and explore calm coves with an experienced instructor!',
+      nighttimeHighlight: '(Daytime seasonal marine program; Jul-Sep)',
+      hours: 'Jul–Sep Morning 09:30 / Afternoon 13:30 (Reservation required)',
+      tags: ['Sea Kayaking', 'Crystal Waters', 'Instructor Included', 'Summer Marine'],
     },
     zh: {
-      name: '日南海岸 绝景海景皮划艇与透明SUP立桨体验',
+      name: '日南海岸 荣松海滩海景皮划艇体验',
       categoryLabel: '海上户外体验',
-      area: '日南海岸・富土地区',
+      area: '日南海岸・南乡地区',
       description:
-        '在日南海岸国定公园清澈见底的南国海域，由专业教练带领体验透明SUP立桨或双人海景皮划艇，探索奇岩怪石与海蚀洞穴。',
+        '在日南海岸国定公园风平浪静、清澈见底的荣松海滩海域，由专业教练带领体验双人海景皮划艇（夏季7月〜9月限定・¥5,000）。',
       daytimeHighlight:
-        '穿行于透明度极高的翡翠绿海面上，近距离探索海蚀洞穴与热带鱼群的奇幻冒险！',
-      nighttimeHighlight:
-        '夕阳航次在金色夕阳映照海面的余晖中漂浮，享受身心彻底放松的至臻时光。',
-      hours: '上午场 09:30 / 下午场 13:30 / 日落场 16:30（需提前预约）',
-      tags: ['透明SUP', '海景皮划艇', '极高透明度', '含专业教练'],
-      reservationOptions: [
-        '白天透明SUP＆浮潜体验',
-        '日落黄昏皮划艇之旅（+500日元）',
-        '免费赠送防水手机袋与高清航拍照片',
-      ],
+        '划行于透明度极高的翡翠绿海面上，探索岩礁与海湾的夏日数小时水上冒险！',
+      nighttimeHighlight: '（7月〜9月白天场体验活动）',
+      hours: '7月〜9月 上午 09:30 / 下午 13:30（需预约）',
+      tags: ['海景皮划艇', '极高透明度', '含专业教练', '夏季限定'],
     },
   },
   'spot-aburatsu-bar': {
     en: {
-      name: 'Aburatsu Red Brick Warehouse & Yotten Night Bar',
-      categoryLabel: 'Night Bar & Gourmet',
+      name: 'Aburatsu Red Brick Hall & Aburatsu Yotten',
+      categoryLabel: 'Historic & Gourmet',
       area: 'Aburatsu Port Area',
       description:
-        'Built in 1921, this registered cultural property red brick warehouse lights up at night with open-air terrace dining, craft beers brewed with Nichinan citrus, and fresh local seafood.',
+        'Built in 1922, this registered cultural property red brick warehouse features a cafe and local produce space, alongside the adjacent Yotten dining and event plaza.',
       daytimeHighlight:
         'Taisho-era retro red brick heritage building and pleasant shopping arcade walk.',
       nighttimeHighlight:
-        'Warm outdoor lanterns, craft beers, and fresh seafood bar on a wooden deck by the harbor breeze!',
-      hours: '11:30 - 15:00 / 17:30 - 23:00 (L.O. 22:30)',
-      nightHours: 'Night Bar 17:30 - 23:00',
-      tags: ['Red Brick Illumination', 'Local Craft Beer', 'Harbor Terrace', 'Night Cafe'],
-      reservationOptions: [
-        'Terrace Table Guaranteed + Nichinan Craft Beer Tasting Flight',
-        'Local Fresh Fish Carpaccio & Bar Course (+¥800)',
-        'Non-alcoholic Miyazaki Citrus Cocktail Set (-¥300)',
-      ],
+        'Warm outdoor lights around the red brick hall and lively local restaurants at Aburatsu Yotten!',
+      hours: 'Red Brick Hall 09:00 - 17:00 / Yotten ~22:00',
+      nightHours: 'Aburatsu Yotten Evening Dining -22:00',
+      tags: ['Red Brick Heritage', 'Local Dining', 'Aburatsu Port', 'Cafe'],
     },
     zh: {
-      name: '油津红砖馆与Yotten夜间露天小酒馆',
-      categoryLabel: '夜间小酒馆・美食',
+      name: '油津红砖馆 ＆ 油津Yotten',
+      categoryLabel: '历史建筑・美食',
       area: '油津港地区',
       description:
-        '建于大正10年（1921年）的国家登录有形文化财红砖仓库。入夜后被温暖灯火环绕，在木质露台上品味日南柑橘精酿啤酒与当地海鲜料理。',
+        '建于大正11年（1922年）的国家登录有形文化财红砖仓库“油津红砖馆”，旁邻集结当地美食与物产交流空间的油津Yotten。',
       daytimeHighlight:
-        '感受大正浪漫怀旧风情的国家级红砖历史建筑与复古油津老街漫步。',
+        '感受大正浪漫怀旧风情的国家级红砖历史建筑与咖啡休闲时光。',
       nighttimeHighlight:
-        '点亮复古灯光的木甲板露台上，伴随海港微风畅饮精酿啤酒与日南鲜鱼料理的惬意之夜！',
-      hours: '11:30 - 15:00 / 17:30 - 23:00（最后点单 22:30）',
-      nightHours: '夜间酒吧营业 17:30 - 23:00',
-      tags: ['红砖仓库夜景', '日南精酿啤酒', '海港露台座', '夜间咖啡馆'],
-      reservationOptions: [
-        '露台指定席＋日南精酿啤酒试饮品鉴套装',
-        '当地鲜鱼薄片卡尔帕乔＆特色酒吧套餐（+800日元）',
-        '无酒精宫崎柑橘特调鸡尾酒套装（-300日元）',
-      ],
+        '入夜后亮起温暖灯光，可在油津Yotten及周边品味日南乡土料理与精酿饮品！',
+      hours: '油津红砖馆 09:00 - 17:00 / 油津Yotten 〜22:00',
+      nightHours: '油津Yotten 晚间营业 〜22:00',
+      tags: ['红砖仓库', '当地美食', '油津港', '历史建筑'],
     },
   },
   'spot-nango-onsen': {
     en: {
-      name: 'Nango Seaside Stargazing Hot Spring & Open-Air Bath',
-      categoryLabel: 'Hot Spring & Ocean View',
+      name: 'Nango Coastal Scenic View & Prince Hotel Front',
+      categoryLabel: 'Scenic Coast & Resort',
       area: 'Nango Area',
       description:
-        'A scenic seaside hot spring overlooking the Pacific Ocean. Rich in natural skin-smoothing minerals, offering peaceful outdoor bathing under a canopy of stars and ocean waves.',
+        'A scenic Pacific resort bay along the Nango coast. Note: Nango Prince Hotel hot spring bath is primarily for staying hotel guests (day-trip bathers should visit Hinata no Yado or Hotel Kitago).',
       daytimeHighlight:
-        'Panoramic Pacific ocean view and coastal islands with refreshing ocean breezes while soaking in beautifying hot waters.',
+        'Panoramic Pacific ocean view and cobalt-blue bay from the scenic Nango shoreline.',
       nighttimeHighlight:
-        'Listen to rhythmic waves while gazing up at a star-studded sky and moonlit waters in the outdoor bath.',
-      hours: 'Day-trip bath: 10:00 - 21:30 (Last admission 21:00)',
-      nightHours: 'Stargazing Open-Air Bath 18:00 - 21:30',
-      tags: ['Starry Open-Air Bath', 'Beautifying Waters', 'Ocean View', 'Sauna'],
-      reservationOptions: [
-        'Night Bath Ticket + Bath Towel Rental Set',
-        'Night Onsen + Nichinan Special Mandarin Orange Soft-serve (+¥350)',
-        'Private Sea-Breeze Sauna Plan (+¥1,500)',
-      ],
+        'Listen to rhythmic waves along the moonlit Nango coast under clear southern skies.',
+      hours: 'Coastal view: Open 24 hours (Hotel bath: Stay guests only)',
+      nightHours: 'Evening coastal promenade open',
+      tags: ['Ocean View', 'Nango Coast', 'Resort Bay'],
     },
     zh: {
-      name: '南乡海滨星空天然温泉与海景露天风吕',
-      categoryLabel: '夜间温泉・海景浴池',
+      name: '南乡海岸・南乡王子大酒店前海滨',
+      categoryLabel: '海滨绝景・度假海岸',
       area: '南乡地区',
       description:
-        '坐落于南乡海畔、全景眺望太平洋的天然美肌温泉。富含碳酸氢钠盐泉，沐浴后肌肤滑润细腻，夜晚更能一边听涛一边仰望漫天繁星。',
+        '可近距离眺望太平洋翡翠绿海湾的南乡海岸绝景度假区（注：南乡王子大酒店浴场原则上仅限住客使用，一日游泡汤推荐前往日南天然温泉ひなたの宿或北乡度假酒店）。',
       daytimeHighlight:
-        '将太平洋碧波与绿意岛屿尽收眼底，沐浴在海风拂面的天然美肌汤池中。',
+        '将太平洋碧波与南乡群岛尽收眼底的南国海滨绝景散步。',
       nighttimeHighlight:
-        '倾听浪涛翻滚，仰望头顶繁星满天与银白月光，极尽身心治愈的海滨露天温泉。',
-      hours: '日归温泉 10:00 - 21:30（最后入馆 21:00）',
-      nightHours: '星空露天风吕 18:00 - 21:30',
-      tags: ['星空露天风吕', '美肌天然温泉', '全海景视野', '海风桑拿'],
-      reservationOptions: [
-        '夜间入浴券＋专用浴巾租借套装',
-        '夜温泉＋日南特制蜜柑冰淇淋（+350日元）',
-        '海风私享包场桑拿方案（+1,500日元）',
-      ],
+        '夜晚静谧的海湾漫步，伴随浪涛声与星空度过悠闲时光。',
+      hours: '海岸观景 全天自由参观（酒店浴场原则上仅限住客）',
+      nightHours: '海岸夜间散步自由开放',
+      tags: ['太平洋海景', '南乡海岸', '海滨绝景'],
     },
   },
   'spot-katsuo-aburi': {
     en: {
-      name: 'Nichinan Single-Hook Bonito Charcoal Grill "Bibi"',
+      name: 'Nichinan Bonito Aburi-Ju (Uoryori Bibinya)',
       categoryLabel: 'Local Specialty Gourmet',
       area: 'Aburatsu / Nichinan Coast Area',
       description:
-        'Famous restaurant serving Nichinan’s top specialty: freshly caught pole-and-line bonito, lightly grilled over desktop charcoal burners, then enjoyed with soy sauce, sesame dressing, and dashi tea broth.',
+        'Savor Nichinan’s signature pole-and-line skipjack bonito seared over desktop charcoal at Uoryori Bibinya in Aburatsu (¥1,700 tax incl.). Enjoy 3 styles including soy glaze, sesame sauce, and dashi tea broth.',
       daytimeHighlight:
-        'Enjoy Japan’s #1 pole-and-line bonito grilled at your table on miniature charcoal braziers in 3 delicious styles!',
-      nighttimeHighlight:
-        'Relax in evening ambiance savoring bonito sashimi and local charcoal-grilled Miyazaki chicken paired with authentic sweet potato shochu.',
-      hours: '11:00 - 14:30 / 17:00 - 21:00 (L.O. 20:30)',
-      nightHours: 'Evening service 17:00 - 21:00',
-      tags: ['Single-Hook Bonito', 'Desktop Charcoal Grill', 'Nichinan Specialty', 'Tatami Seating'],
+        'Enjoy Japan’s #1 pole-and-line bonito grilled at your table on miniature charcoal braziers for lunch (¥1,700)!',
+      nighttimeHighlight: '(Lunch service 11:00 - 15:00 L.O. 14:30 / Closed Mondays)',
+      hours: '11:00 - 15:00 (L.O. 14:30 / Closed Mondays)',
+      tags: ['Single-Hook Bonito', 'Desktop Charcoal Grill', 'Nichinan Specialty', 'Lunch Spot'],
       reservationOptions: [
-        'Famous Grilled Bonito Set Table Reservation',
-        'Bonito Set + Miyazaki Jitokko Chicken Charcoal Grill (+¥800)',
-        'Extra Fresh Sashimi Deluxe Nichinan Gozen (+¥1,000)',
+        'Nichinan Bonito Aburi-Ju (Standard)',
+        'Bonito Aburi-Ju + Extra Marinated Bonito Plate ~60g (+¥350)',
       ],
     },
     zh: {
-      name: '日南竿钓鲣鱼炙烤重 矶料理Bibi',
+      name: '日南一本钓鲣鱼炙烤重（鱼料理 Bibinya）',
       categoryLabel: '当地招牌名物料理',
       area: '油津・日南海岸地区',
       description:
-        '捕获量日本第一的日南名物“竿钓鲣鱼炙烤重”代表名店。新鲜鲣鱼在桌面小炭炉上微烤至表皮焦香，搭配秘制酱油汁、芝麻酱，最后注入热汤作茶泡饭，三度美味回味无穷。',
+        '渔获量日本第一的日南名物“一本钓鲣鱼炙烤重”老牌名店（¥1,700含税）。在桌面七轮小炭炉现烤鲜美鲣鱼，一重三吃品味无限鲜香。',
       daytimeHighlight:
-        '品尝渔获量日本第一的日南竿钓鲣鱼！在桌面七轮炭炉上炙烤，一重三吃风味绝佳。',
-      nighttimeHighlight:
-        '在入夜优雅氛围中，搭配宫崎正宗甘薯烧酒，慢慢品味鲣鱼刺身与炭烤地鸡。',
-      hours: '11:00 - 14:30 / 17:00 - 21:00（最后点单 20:30）',
-      nightHours: '夜间营业 17:00 - 21:00',
-      tags: ['一本钓鲣鱼', '七轮炭火微烤', '日南必吃名物', '榻榻米坐席'],
+        '在桌面小炭炉微炙鲜美鲣鱼，搭配特制酱汁与高汤茶泡饭享用正宗午餐（¥1,700）！',
+      nighttimeHighlight: '（午餐专营时段：11:00 - 15:00 L.O. 14:30 / 每周一公休）',
+      hours: '11:00 - 15:00（L.O. 14:30 / 每周一公休）',
+      tags: ['一本钓鲣鱼', '七轮炭火微烤', '日南必吃名物', '午餐名店'],
       reservationOptions: [
-        '招牌竿钓鲣鱼炙烤重 保证坐席套餐',
-        '鲣鱼炙烤重＋宫崎地头鸡炭火烧套装（+800日元）',
-        '豪华生鱼片增量 特选日南御膳（+1,000日元）',
+        '日南一本钓鲣鱼炙烤重（标准套餐）',
+        '鲣鱼炙烤重＋追加腌渍鲣鱼替盘 约60g (+¥350)',
       ],
     },
   },
   'spot-stargazing-tour': {
     en: {
-      name: 'Nichinan Coast Stargazing & Milky Way Night Tour',
-      categoryLabel: 'Night Stargazing Tour',
+      name: 'Nichinan Coast Sakaimatsu Beach Stargazing Spot',
+      categoryLabel: 'Night Scenic View',
       area: 'Nichinan Coast / Nango Area',
       description:
-        'Lay back on oceanfront reclining chairs far from city lights to admire brilliant constellations, shooting stars, and the Milky Way with certified astronomy guides.',
-      daytimeHighlight: '(Nighttime exclusive program - not available during daytime)',
+        'A quiet, dark oceanfront beach far from city lights where visitors can freely admire constellations and the Milky Way over the Pacific.',
+      daytimeHighlight: '(Best visited after dusk for free stargazing)',
       nighttimeHighlight:
-        'Gaze at the brilliant Milky Way with the naked eye on a dark coastal beach guided by certified starry sky sommeliers!',
-      hours: 'Night departure 19:45 - 21:15 (Reservation required)',
-      nightHours: '19:45 - 21:15',
-      tags: ['Milky Way', 'Astronomy Sommelier', 'Binoculars Included', 'Dark Night Sky'],
-      reservationOptions: [
-        'Starry Sky Guide + High-Powered Binoculars Rental',
-        'Commemorative Starry Night Photo Service (+¥1,000)',
-        'Hot Nichinan Blend Coffee or Tea Included (+¥300)',
-      ],
+        'Admire the Milky Way with the naked eye from the dark sandy beach to the sound of gentle Pacific waves.',
+      hours: 'Open 24 hours (Best stargazing after sunset, weather permitting)',
+      nightHours: 'Best after sunset',
+      tags: ['Milky Way', 'Free Stargazing', 'Dark Night Sky'],
     },
     zh: {
-      name: '日南海岸 漫天星空与银河观赏夜间向导游',
-      categoryLabel: '夜间星空体验',
+      name: '日南海岸・荣松海滩 星空观赏圣地',
+      categoryLabel: '夜间星空绝景',
       area: '日南海岸・南乡地区',
       description:
-        '在远离城市光污染的海滨，躺在舒适躺椅上听着海浪声，由星空品鉴师带领用肉眼和高倍双筒望远镜仰望浩瀚银河与满天繁星。',
-      daytimeHighlight: '（本活动为夜间专属体验，白天不开放）',
+        '远离市区灯火的静谧海岸，可伴随浪涛声免费仰望浩瀚银河与满天繁星的绝佳海滨观星点。',
+      daytimeHighlight: '（推荐夜间晴朗时自由前往观星）',
       nighttimeHighlight:
-        '在无灯光干扰的海滨，仰望肉眼清晰可见的璀璨银河与星座，由专业星空向导娓娓道来！',
-      hours: '夜间 19:45集合 - 21:15解散（完全预约制）',
-      nightHours: '19:45 - 21:15',
-      tags: ['璀璨银河', '星空向导', '含高倍双筒镜', '静谧海滨星空'],
-      reservationOptions: [
-        '星空向导解说＋高倍望远镜租借',
-        '专业星空纪念合影拍摄服务（+1,000日元）',
-        '含热日南特调咖啡或温热煎茶（+300日元）',
-      ],
+        '在无光害的海滩边聆听浪声，用肉眼尽情欣赏璀璨银河与星座！',
+      hours: '全天自由参观（日落后晴天最佳）',
+      nightHours: '日落后晴朗夜间最佳',
+      tags: ['璀璨银河', '免费观星', '静谧海滨'],
     },
   },
   'spot-michi-nango': {
@@ -487,38 +419,28 @@ export const SPOT_TRANSLATIONS: Record<string, Record<'en' | 'zh', SpotTranslati
   },
   'spot-marine-viewer-nango': {
     en: {
-      name: 'Marine Viewer Nango (Semi-Submersible Glass Boat)',
+      name: 'Marine Viewer Nichinan (Semi-Submersible Glass Boat)',
       categoryLabel: 'Glass-Bottom Boat & Marine Tour',
       area: 'Nango / Tonoura Port Area',
       description:
-        'Board a whale-shaped semi-submersible sightseeing boat from Tonoura Port (now Marine Viewer Nichinan) to view vibrant coral reefs and tropical fish from an underwater glass deck, plus thrilling black kite bird feeding shows.',
+        'Board a whale-shaped semi-submersible sightseeing boat from Tonoura Port (Marine Viewer Nichinan, Adult ¥2,400 / Child ¥1,200) to view vibrant coral reefs and tropical fish from an underwater glass deck, plus thrilling black kite bird feeding.',
       daytimeHighlight:
-        'Explore colorful coral reefs and tropical fish dry inside the underwater observation cabin, and watch wild black kites dive during the feeding show!',
+        'Explore colorful coral reefs and tropical fish dry inside the underwater observation cabin, and watch wild black kites dive!',
       nighttimeHighlight: '(Daytime cruises only; final departure at 15:00)',
       hours: '09:00 / 10:00 / 11:00 / 13:00 / 14:00 / 15:00 (Approx. 45 min, Closed Wed)',
-      tags: ['Marine Viewer Nango', 'Glass Boat', 'Coral Reefs & Tropical Fish', 'Black Kite Feeding'],
-      reservationOptions: [
-        'Underwater Sightseeing Boat Boarding Ticket (Approx. 45 min)',
-        'Boarding Ticket + Black Kite Feeding & Island Cruise Guide',
-        'Boarding Ticket + Tonoura Fisherman Co-op Seafood Lunch Set (+¥1,500)',
-      ],
+      tags: ['Marine Viewer Nichinan', 'Glass Boat', 'Coral Reefs & Tropical Fish', 'Black Kite Feeding'],
     },
     zh: {
-      name: '海洋观光号南乡（半潜式水下观光船）',
+      name: '海洋观光号日南（半潜式水下观光船）',
       categoryLabel: '水下观光船・海上体验',
       area: '南乡・外浦港地区',
       description:
-        '从外浦港出发的鲸鱼造型半潜式水下观光船（现名：Marine Viewer 日南）。无需下水即可在船底玻璃观景舱欣赏日南海中公园绚丽的珊瑚礁与热带鱼，船上极具震撼力的黑鸢喂食秀同样大受欢迎。',
+        '从外浦港出发的鲸鱼造型半潜式水下观光船（成人 ¥2,400・小学生 ¥1,200）。无需下水即可在船底玻璃观景舱欣赏日南海中公园绚丽的珊瑚礁与热带鱼，船上黑鸢喂食体验同样大受欢迎。',
       daytimeHighlight:
-        '在船底玻璃观景室近距离观赏色彩斑斓的珊瑚礁与热带鱼！海上还能欣赏壮观的“黑鸢空中捕食”与奇岩岛屿巡游！',
+        '在船底玻璃观景室近距离观赏色彩斑斓的珊瑚礁与热带鱼！海上还能欣赏壮观的“黑鸢喂食”与奇岩岛屿巡游！',
       nighttimeHighlight: '（仅限白天航次体验：末班船 15:00出发）',
       hours: '09:00 / 10:00 / 11:00 / 13:00 / 14:00 / 15:00（约45分钟・每周三休息）',
-      tags: ['海洋观光号南乡', '水下观光船', '珊瑚礁与热带鱼', '黑鸢喂食秀'],
-      reservationOptions: [
-        '水下观光船 乘船门票（约45分钟巡航）',
-        '乘船券＋黑鸢喂食秀＆海岛风光导览',
-        '乘船券＋外浦渔协食堂“Tonoura”海鲜午餐套餐（+1,500日元）',
-      ],
+      tags: ['海洋观光号日南', '水下观光船', '珊瑚礁与热带鱼', '黑鸢喂食'],
     },
   },
 };
@@ -953,6 +875,15 @@ export function getLocalizedSpot(spot: any, lang: Language | string = 'ja') {
     return spot;
   }
 
+  const baseOptions: string[] = Array.isArray(spot.reservationOptions) ? spot.reservationOptions : [];
+  const localizedOptions =
+    spot.requiresReservation &&
+    baseOptions.length > 0 &&
+    Array.isArray(trans.reservationOptions) &&
+    trans.reservationOptions.length === baseOptions.length
+      ? trans.reservationOptions
+      : baseOptions;
+
   return {
     ...spot,
     name: trans.name || spot.name,
@@ -964,7 +895,7 @@ export function getLocalizedSpot(spot: any, lang: Language | string = 'ja') {
     hours: trans.hours || spot.hours,
     nightHours: trans.nightHours || spot.nightHours,
     tags: trans.tags || spot.tags,
-    reservationOptions: trans.reservationOptions || spot.reservationOptions,
+    reservationOptions: localizedOptions,
     slideSubTitle: trans.slideSubTitle,
     slideTag: trans.slideTag,
   };

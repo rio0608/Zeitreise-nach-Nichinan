@@ -71,6 +71,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [confirmNewPassword, setConfirmNewPassword] = useState<string>('');
   const [pwError, setPwError] = useState<string>('');
   const [isChangingPw, setIsChangingPw] = useState<boolean>(false);
+  const [pendingSpotAuthId, setPendingSpotAuthId] = useState<string | null>(null);
+  const [pendingSpotPassword, setPendingSpotPassword] = useState<string>('');
+  const [pendingSpotError, setPendingSpotError] = useState<string>('');
+  const [isAuthorizingSpot, setIsAuthorizingSpot] = useState<boolean>(false);
   const [statusOverrides, setStatusOverrides] = useState<Record<string, ManualOperatingOverride>>(() =>
     storageService.getSpotStatusOverrides()
   );
@@ -81,18 +85,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const av = getAppViewT(currentLanguage);
   const a = av.adminAndScanner;
 
+  const assignedSpot = spots.find((s) => s.id === assignedSpotId);
+
   const refreshLiveStatuses = useCallback(async () => {
-    const entries = await Promise.all(
-      spots.map(async (spot) => {
-        const st = await fetchSpotOperatingStatus(spot.id, currentLanguage);
-        return [spot.id, st] as const;
-      })
-    );
-    setLiveStatusMap(new Map(entries));
-  }, [spots, currentLanguage]);
+    if (!assignedSpot) {
+      setLiveStatusMap(new Map());
+      return;
+    }
+    const st = await fetchSpotOperatingStatus(assignedSpot.id, currentLanguage);
+    setLiveStatusMap(new Map([[assignedSpot.id, st]]));
+  }, [assignedSpot, currentLanguage]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
+    onRefresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -126,6 +133,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
     setIsChangingPw(true);
     try {
+      const targetSpotId = assignedSpotId || null;
       const res = await fetch('/api/admin/change-password', {
         method: 'POST',
         headers: {
@@ -136,11 +144,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           currentPassword,
           newPassword,
           confirmPassword: confirmNewPassword,
+          spotId: targetSpotId,
         }),
       });
-      const data = (await res.json()) as { ok?: boolean; token?: string; error?: string };
+      const data = (await res.json()) as {
+        ok?: boolean;
+        token?: string;
+        spotId?: string | null;
+        error?: string;
+      };
       if (!res.ok) {
-        if (res.status === 401) {
+        if (res.status === 401 && (!data.error || !data.error.includes('現在のパスワード'))) {
           onLogout();
           return;
         }
@@ -154,7 +168,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setCurrentPassword('');
       setNewPassword('');
       setConfirmNewPassword('');
-      setSaveToast(a.dashPwToastChanged);
+      setSaveToast(
+        assignedSpot
+          ? `「${assignedSpotName}」の受付管理パスワードを変更しました`
+          : a.dashPwToastChanged
+      );
       setTimeout(() => setSaveToast(''), 3000);
     } catch {
       setPwError(a.loginErrNetwork);
@@ -177,33 +195,87 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     onRefresh();
   };
 
-  const handleSelectAssignedSpot = (spotId: string | null) => {
-    storageService.setStaffAssignedSpotId(spotId);
-    setAssignedSpotId(spotId);
-    if (onAssignSpot) {
-      onAssignSpot(spotId);
+  const handleSelectAssignedSpot = async (spotId: string | null, spotPassword?: string) => {
+    if (!staffToken) {
+      onLogout();
+      return;
     }
-    setIsChangingAssignedSpot(false);
-    if (spotId) {
-      setFilterMode('assigned_only');
-      const spotObj = spots.find((s) => s.id === spotId);
-      const spotName = spotObj ? (getSpotTranslation(spotId, currentLanguage)?.name || spotObj.name) : spotId;
-      setSaveToast(`担当観光スポットを「${spotName}」に登録しました`);
-    } else {
-      setSaveToast('担当スポットを解除しました（全施設モード）');
+
+    setIsAuthorizingSpot(true);
+    setPendingSpotError('');
+    try {
+      const res = await fetch('/api/admin/select-spot', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${staffToken}`,
+        },
+        body: JSON.stringify({ spotId, password: spotPassword }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        token?: string;
+        requiresPassword?: boolean;
+        error?: string;
+      };
+
+      if (!res.ok) {
+        if (res.status === 401 && data.requiresPassword && spotId) {
+          setPendingSpotAuthId(spotId);
+          if (spotPassword !== undefined) {
+            setPendingSpotError(data.error || 'パスワードが正しくありません。');
+          } else {
+            setPendingSpotPassword('');
+          }
+          return;
+        }
+        if (res.status === 401) {
+          onLogout();
+          return;
+        }
+        setSaveToast(`⚠️ ${data.error || 'スポットの切り替えに失敗しました'}`);
+        setTimeout(() => setSaveToast(''), 3000);
+        return;
+      }
+
+      if (data.token) {
+        onTokenUpdated(data.token);
+      }
+      setPendingSpotAuthId(null);
+      setPendingSpotPassword('');
+      setPendingSpotError('');
+      storageService.setStaffAssignedSpotId(spotId);
+      setAssignedSpotId(spotId);
+      if (onAssignSpot) {
+        onAssignSpot(spotId);
+      }
+      setIsChangingAssignedSpot(false);
+      if (spotId) {
+        setFilterMode('assigned_only');
+        const spotObj = spots.find((s) => s.id === spotId);
+        const spotName = spotObj
+          ? getSpotTranslation(spotId, currentLanguage)?.name || spotObj.name
+          : spotId;
+        setSaveToast(`担当観光スポットを「${spotName}」に登録しました`);
+      } else {
+        setSaveToast('担当スポットを解除しました');
+      }
+      setTimeout(() => setSaveToast(''), 3000);
+      onRefresh();
+    } catch {
+      setSaveToast(`⚠️ ${a.loginErrNetwork}`);
+      setTimeout(() => setSaveToast(''), 3000);
+    } finally {
+      setIsAuthorizingSpot(false);
     }
-    setTimeout(() => setSaveToast(''), 3000);
-    onRefresh();
   };
 
-  const assignedSpot = spots.find((s) => s.id === assignedSpotId);
   const assignedSpotName = assignedSpot
     ? getSpotTranslation(assignedSpot.id, currentLanguage)?.name || assignedSpot.name
     : '';
+  const managedSpots = assignedSpot ? [assignedSpot] : [];
 
-  const reservationSpots = spots.filter((s) => s.requiresReservation);
-
-  const handleMarkAsUsed = (reservationId: string) => {
+  const handleMarkAsUsed = async (reservationId: string) => {
     const target = reservations.find((r) => r.id === reservationId);
     if (assignedSpotId && target && target.spotId !== assignedSpotId) {
       const targetSpotName = getSpotTranslation(target.spotId, currentLanguage)?.name || target.spotName;
@@ -211,7 +283,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setTimeout(() => setSaveToast(''), 3500);
       return;
     }
-    storageService.updateReservationStatus(reservationId, 'used');
+    const result = await storageService.updateReservationStatusOnServer(
+      reservationId,
+      'used',
+      staffToken,
+      assignedSpotId
+    );
+    if (result.unauthorized) {
+      onLogout();
+      return;
+    }
+    if (!result.ok) {
+      setSaveToast(`⚠️ ${result.error || '受付処理に失敗しました'}`);
+      setTimeout(() => setSaveToast(''), 3500);
+      return;
+    }
     onRefresh();
     setSaveToast(a.dashToastMarkedUsed);
     setTimeout(() => setSaveToast(''), 2500);
@@ -314,7 +400,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   受付を行う観光スポットを登録・選択してください
                 </h2>
                 <p className="text-xs text-amber-800">
-                  自施設を登録すると、該当する事前予約チケットのみが表示され、他施設チケットの誤受付を防止します。
+                  全18観光スポットから自施設を登録すると、該当スポットの混雑状況・営業状況管理と事前予約チケットのみが表示され、他施設の誤操作・誤受付を防止します。
                 </p>
               </div>
             </div>
@@ -330,25 +416,36 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
-            {reservationSpots.map((spot) => {
+            {spots.map((spot) => {
               const loc = getLocalizedSpot(spot, currentLanguage);
               const isSelected = assignedSpotId === spot.id;
               return (
                 <button
                   key={spot.id}
                   type="button"
-                  onClick={() => handleSelectAssignedSpot(spot.id)}
-                  className={`p-3 rounded-2xl border-2 transition-all text-left flex flex-col justify-between gap-1 cursor-pointer ${
+                  disabled={isAuthorizingSpot}
+                  onClick={() => void handleSelectAssignedSpot(spot.id)}
+                  className={`p-3 rounded-2xl border-2 transition-all text-left flex flex-col justify-between gap-1.5 cursor-pointer ${
                     isSelected
                       ? 'bg-sky-600 text-white border-sky-600 shadow-md scale-[1.02]'
                       : 'bg-white hover:bg-amber-100/60 border-amber-200 text-slate-800 hover:border-amber-400 shadow-2xs'
                   }`}
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-1">
                     <span className="text-2xl">{spot.imageEmoji}</span>
-                    {isSelected && (
+                    {isSelected ? (
                       <span className="text-[10px] bg-white text-sky-700 px-1.5 py-0.5 rounded font-extrabold">
                         担当中
+                      </span>
+                    ) : (
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
+                          spot.requiresReservation
+                            ? 'bg-sky-50 text-sky-700 border border-sky-200'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {spot.requiresReservation ? '事前予約対応' : '通常見学'}
                       </span>
                     )}
                   </div>
@@ -364,6 +461,64 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               );
             })}
           </div>
+
+          {pendingSpotAuthId && (() => {
+            const pendingSpot = spots.find((sp) => sp.id === pendingSpotAuthId);
+            const pendingSpotName = pendingSpot
+              ? getSpotTranslation(pendingSpot.id, currentLanguage)?.name || pendingSpot.name
+              : pendingSpotAuthId;
+            return (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleSelectAssignedSpot(pendingSpotAuthId, pendingSpotPassword);
+                }}
+                className="p-4 rounded-2xl bg-white border-2 border-sky-400 shadow-md space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-extrabold text-slate-900">
+                    <Lock className="w-4 h-4 text-sky-600" />
+                    <span>「{pendingSpotName}」の専用パスワードを入力してください</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingSpotAuthId(null);
+                      setPendingSpotPassword('');
+                      setPendingSpotError('');
+                    }}
+                    className="text-xs text-slate-500 hover:text-slate-700 underline cursor-pointer"
+                  >
+                    キャンセル
+                  </button>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="password"
+                    maxLength={64}
+                    value={pendingSpotPassword}
+                    onChange={(e) => {
+                      setPendingSpotPassword(e.target.value);
+                      setPendingSpotError('');
+                    }}
+                    placeholder="設定済みの施設パスワード"
+                    className="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-sky-500"
+                    autoFocus
+                  />
+                  <button
+                    type="submit"
+                    disabled={isAuthorizingSpot || !pendingSpotPassword}
+                    className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white text-xs font-bold cursor-pointer shrink-0"
+                  >
+                    {isAuthorizingSpot ? '確認中...' : '認証して登録'}
+                  </button>
+                </div>
+                {pendingSpotError && (
+                  <p className="text-xs text-red-600 font-bold">{pendingSpotError}</p>
+                )}
+              </form>
+            );
+          })()}
         </section>
       ) : (
         <section className="bg-gradient-to-r from-sky-900 via-indigo-950 to-slate-900 text-white p-5 sm:p-6 rounded-3xl border-2 border-sky-400/80 shadow-xl space-y-3">
@@ -412,170 +567,194 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </section>
       )}
 
-      {/* Spot Congestion Quick Update Panel */}
-      <section className="bg-white text-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-100 shadow-sm space-y-3">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2">
-            <Layers className="w-5 h-5 text-sky-600" />
-            <h2 className="text-sm sm:text-base font-bold text-slate-800">
-              {a.dashCongestionTitle}
-            </h2>
-          </div>
-          <span className="text-xs text-slate-500">{a.dashCongestionHint}</span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-          {spots.slice(0, 6).map((spot) => {
-            const loc = getLocalizedSpot(spot, currentLanguage);
-            return (
-              <div
-                key={spot.id}
-                className="p-3 rounded-2xl border border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-2xl p-1 bg-white rounded-lg shrink-0">{spot.imageEmoji}</span>
-                  <div className="min-w-0">
-                    <h4 className="text-xs font-bold text-slate-900 truncate">{loc.name}</h4>
-                    <span className="text-[10px] text-slate-500 truncate block">{loc.area}</span>
-                  </div>
-                </div>
-
-                {/* 3 State Toggle Buttons */}
-                <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 shrink-0 self-end sm:self-auto">
-                  <button
-                    type="button"
-                    onClick={() => handleUpdateCongestion(spot.id, 'smooth')}
-                    className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
-                      spot.currentCongestion === 'smooth'
-                        ? 'bg-emerald-500 text-white shadow-xs'
-                        : 'text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    {a.dashLevelSmooth}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleUpdateCongestion(spot.id, 'moderate')}
-                    className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
-                      spot.currentCongestion === 'moderate'
-                        ? 'bg-sky-500 text-white shadow-xs'
-                        : 'text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    {a.dashLevelModerate}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleUpdateCongestion(spot.id, 'busy')}
-                    className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
-                      spot.currentCongestion === 'busy'
-                        ? 'bg-amber-500 text-white shadow-xs'
-                        : 'text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    {a.dashLevelBusy}
-                  </button>
-                </div>
+      {/* Registered Spot Congestion & Operating Status Management (ONLY for registered spot) */}
+      {assignedSpot ? (
+        <>
+          {/* Spot Congestion Quick Update Panel */}
+          <section className="bg-white text-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-100 shadow-sm space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                <Layers className="w-5 h-5 text-sky-600" />
+                <h2 className="text-sm sm:text-base font-bold text-slate-800">
+                  {assignedSpotName}：{a.dashCongestionTitle}
+                </h2>
               </div>
-            );
-          })}
-        </div>
-      </section>
+              <span className="text-xs text-slate-500">{a.dashCongestionHint}</span>
+            </div>
 
-      {/* Spot Operating Status Override Panel */}
-      <section className="bg-white text-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-100 shadow-sm space-y-3">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2">
-            <CloudSun className="w-5 h-5 text-emerald-600" />
-            <h2 className="text-sm sm:text-base font-bold text-slate-800">
-              {av.operatingStatus.adminSectionTitle}
-            </h2>
-          </div>
-          <span className="text-xs text-slate-500">{av.operatingStatus.adminSectionHint}</span>
-        </div>
+            <div className="grid grid-cols-1 gap-3 pt-1">
+              {managedSpots.map((spot) => {
+                const loc = getLocalizedSpot(spot, currentLanguage);
+                return (
+                  <div
+                    key={spot.id}
+                    className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="text-2xl p-1.5 bg-white rounded-xl shrink-0">
+                        {spot.imageEmoji}
+                      </span>
+                      <div className="min-w-0">
+                        <h4 className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                          {loc.name}
+                        </h4>
+                        <span className="text-[11px] text-slate-500 truncate block">
+                          {loc.area}
+                        </span>
+                      </div>
+                    </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-          {spots.map((spot) => {
-            const loc = getLocalizedSpot(spot, currentLanguage);
-            const activeMode: ManualOperatingOverride = statusOverrides[spot.id] || 'auto';
-            const liveStatus = liveStatusMap.get(spot.id);
-            const modes: { id: ManualOperatingOverride; label: string; activeCls: string }[] = [
-              {
-                id: 'auto',
-                label: av.operatingStatus.adminModes.auto,
-                activeCls: 'bg-sky-600 text-white shadow-xs',
-              },
-              {
-                id: 'force_open',
-                label: av.operatingStatus.adminModes.force_open,
-                activeCls: 'bg-emerald-600 text-white shadow-xs',
-              },
-              {
-                id: 'force_closed_weather',
-                label: av.operatingStatus.adminModes.force_closed_weather,
-                activeCls: 'bg-amber-600 text-white shadow-xs',
-              },
-              {
-                id: 'force_closed_temp',
-                label: av.operatingStatus.adminModes.force_closed_temp,
-                activeCls: 'bg-rose-600 text-white shadow-xs',
-              },
-            ];
-
-            return (
-              <div
-                key={spot.id}
-                className="p-3 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-2"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-xl p-1 bg-white rounded-lg shrink-0">
-                      {spot.imageEmoji}
-                    </span>
-                    <div className="min-w-0">
-                      <h4 className="text-xs font-bold text-slate-900 truncate">{loc.name}</h4>
-                      <span className="text-[11px] text-slate-500 truncate block">{loc.area}</span>
+                    {/* 3 State Toggle Buttons */}
+                    <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 shrink-0 self-end sm:self-auto">
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateCongestion(spot.id, 'smooth')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                          spot.currentCongestion === 'smooth'
+                            ? 'bg-emerald-500 text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        {a.dashLevelSmooth}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateCongestion(spot.id, 'moderate')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                          spot.currentCongestion === 'moderate'
+                            ? 'bg-sky-500 text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        {a.dashLevelModerate}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateCongestion(spot.id, 'busy')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                          spot.currentCongestion === 'busy'
+                            ? 'bg-amber-500 text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        {a.dashLevelBusy}
+                      </button>
                     </div>
                   </div>
-                  {liveStatus && (
-                    <span
-                      className={`text-[11px] font-bold px-2 py-0.5 rounded-md shrink-0 ${
-                        liveStatus.code === 'open'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : liveStatus.code === 'caution'
-                          ? 'bg-amber-100 text-amber-900'
-                          : liveStatus.code === 'closed_hours'
-                          ? 'bg-slate-200 text-slate-700'
-                          : 'bg-rose-100 text-rose-800'
-                      }`}
-                    >
-                      {liveStatus.badgeLabel}
-                    </span>
-                  )}
-                </div>
+                );
+              })}
+            </div>
+          </section>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 bg-white p-1 rounded-xl border border-slate-200">
-                  {modes.map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => handleUpdateOperatingOverride(spot.id, m.id)}
-                      className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer truncate ${
-                        activeMode === m.id
-                          ? m.activeCls
-                          : 'text-slate-600 hover:bg-slate-100'
-                      }`}
-                      title={m.label}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
+          {/* Spot Operating Status Override Panel */}
+          <section className="bg-white text-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-100 shadow-sm space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                <CloudSun className="w-5 h-5 text-emerald-600" />
+                <h2 className="text-sm sm:text-base font-bold text-slate-800">
+                  {assignedSpotName}：{av.operatingStatus.adminSectionTitle}
+                </h2>
               </div>
-            );
-          })}
-        </div>
-      </section>
+              <span className="text-xs text-slate-500">{av.operatingStatus.adminSectionHint}</span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 pt-1">
+              {managedSpots.map((spot) => {
+                const loc = getLocalizedSpot(spot, currentLanguage);
+                const activeMode: ManualOperatingOverride = statusOverrides[spot.id] || 'auto';
+                const liveStatus = liveStatusMap.get(spot.id);
+                const modes: { id: ManualOperatingOverride; label: string; activeCls: string }[] = [
+                  {
+                    id: 'auto',
+                    label: av.operatingStatus.adminModes.auto,
+                    activeCls: 'bg-sky-600 text-white shadow-xs',
+                  },
+                  {
+                    id: 'force_open',
+                    label: av.operatingStatus.adminModes.force_open,
+                    activeCls: 'bg-emerald-600 text-white shadow-xs',
+                  },
+                  {
+                    id: 'force_closed_weather',
+                    label: av.operatingStatus.adminModes.force_closed_weather,
+                    activeCls: 'bg-amber-600 text-white shadow-xs',
+                  },
+                  {
+                    id: 'force_closed_temp',
+                    label: av.operatingStatus.adminModes.force_closed_temp,
+                    activeCls: 'bg-rose-600 text-white shadow-xs',
+                  },
+                ];
+
+                return (
+                  <div
+                    key={spot.id}
+                    className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="text-2xl p-1.5 bg-white rounded-xl shrink-0">
+                          {spot.imageEmoji}
+                        </span>
+                        <div className="min-w-0">
+                          <h4 className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                            {loc.name}
+                          </h4>
+                          <span className="text-[11px] text-slate-500 truncate block">
+                            {loc.area}
+                          </span>
+                        </div>
+                      </div>
+                      {liveStatus && (
+                        <span
+                          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-md shrink-0 ${
+                            liveStatus.code === 'open'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : liveStatus.code === 'caution'
+                              ? 'bg-amber-100 text-amber-900'
+                              : liveStatus.code === 'closed_hours'
+                              ? 'bg-slate-200 text-slate-700'
+                              : 'bg-rose-100 text-rose-800'
+                          }`}
+                        >
+                          {liveStatus.badgeLabel}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-white p-1.5 rounded-xl border border-slate-200">
+                      {modes.map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => handleUpdateOperatingOverride(spot.id, m.id)}
+                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer truncate ${
+                            activeMode === m.id
+                              ? m.activeCls
+                              : 'text-slate-600 hover:bg-slate-100'
+                          }`}
+                          title={m.label}
+                        >
+                          {m.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </>
+      ) : (
+        <section className="bg-slate-50 text-slate-700 rounded-3xl p-5 border border-dashed border-slate-300 text-center space-y-1.5">
+          <p className="text-xs sm:text-sm font-bold text-slate-800">
+            混雑状況管理・営業状況管理を表示するには、上の「受付を行う観光スポットを登録・選択」から自施設を登録してください。
+          </p>
+          <p className="text-[11px] text-slate-500">
+            登録した観光スポットのみの混雑状況・営業状況・チケット管理が表示されます。
+          </p>
+        </section>
+      )}
 
       {/* Reservation Management Table */}
       <section className="bg-white text-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-100 shadow-sm space-y-4">
@@ -829,9 +1008,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2">
             <KeyRound className="w-5 h-5 text-sky-600" />
-            <h2 className="text-sm sm:text-base font-bold text-slate-800">{a.dashPwTitle}</h2>
+            <h2 className="text-sm sm:text-base font-bold text-slate-800">
+              {assignedSpot ? `${assignedSpotName}：${a.dashPwTitle}` : a.dashPwTitle}
+            </h2>
           </div>
-          <span className="text-xs text-slate-500">{a.dashPwHint}</span>
+          <span className="text-xs text-slate-500">
+            {assignedSpot
+              ? `「${assignedSpotName}」のパスワードのみ変更されます`
+              : a.dashPwHint}
+          </span>
         </div>
 
         <form onSubmit={handleChangePassword} className="space-y-3">

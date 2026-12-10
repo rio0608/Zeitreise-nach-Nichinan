@@ -91,7 +91,8 @@ const getSlotAvailability = (
   cat: SlotCategory,
   range: string,
   selectedDate: string | undefined,
-  av: AppViewTranslation
+  av: AppViewTranslation,
+  lang: Language = 'ja'
 ): { available: boolean; isPast?: boolean; reason?: string } => {
   const catLabels = getCategoryLabels(av);
   const reasons = av.booking.slotReasons;
@@ -147,6 +148,17 @@ const getSlotAvailability = (
         };
       }
       break;
+    case 'spot-hinata-no-yado':
+      if (cat === 'day' && (range === '09:30 - 10:30' || range === '11:00 - 12:00')) {
+        return {
+          available: false,
+          reason:
+            lang === 'ja'
+              ? '日帰り入浴（メイン営業時間 12:00〜22:00）前の準備時間帯のため選択できません（13:00以降をご選択ください）'
+              : 'Day-trip main bath opens at 12:00 (please select 13:00 or later)',
+        };
+      }
+      break;
     case 'spot-katsuo-aburi':
       if (cat === 'day' && range === '09:30 - 10:30') {
         return {
@@ -188,16 +200,69 @@ const getSlotAvailability = (
   return { available: true };
 };
 
+const getEffectiveSpotAdultPrice = (
+  spot: NichinanSpot | undefined,
+  dateStr?: string
+): number => {
+  if (!spot) return 1000;
+  if (spot.id === 'spot-hotel-kitago' && dateStr) {
+    const [y, mo, da] = dateStr.split('-').map(Number);
+    if (y && mo && da) {
+      const dow = new Date(y, mo - 1, da).getDay();
+      if (dow === 0 || dow === 6) return 1000;
+    }
+  }
+  return spot.reservationPriceAdult ?? 1000;
+};
+
+const getSpotPricingDetailNote = (spotId: string | undefined, lang: Language): string | null => {
+  if (!spotId) return null;
+  const isJa = lang === 'ja';
+  switch (spotId) {
+    case 'spot-sunmesse':
+      return isJa
+        ? '団体予約（15名〜）割引：大人 ¥900 / 4歳〜小学生 ¥400 / 3歳以下無料（14名以下の個人当日券は大人 ¥1,000・小人 ¥500）'
+        : 'Group (15+) rate: Adult ¥900 / Child (4–Elem.) ¥400 / 3 & under Free (Walk-in ≤14: Adult ¥1,000 / Child ¥500)';
+    case 'spot-ocean-kayak':
+      return isJa
+        ? '栄松ビーチ シーカヤック体験（7〜9月）：おひとり ¥5,000（大人・小人同額 / 保険・器材一式込）'
+        : 'Eimatsu Beach Sea Kayak (Jul–Sep): ¥5,000 / person (Adult & Child same rate; gear & insurance included)';
+    case 'spot-katsuo-aburi':
+      return isJa
+        ? '日南一本釣りカツオ炙り重：1人前 ¥1,700（大人・小人同額 / 3通りの食べ方セット）'
+        : 'Nichinan Bonito Aburi-Ju Set: ¥1,700 / serving (same rate for adult & child)';
+    case 'spot-hotel-kitago':
+      return isJa
+        ? '日帰り入浴：平日 大人 ¥800（土日祝 ¥1,000）/ 小学生 ¥500 / 未就学児無料（岩盤浴セットは +¥400）'
+        : 'Day-trip bath: Weekday Adult ¥800 (Weekend ¥1,000) / Elem. ¥500 / Preschool Free (+¥400 Stone Spa)';
+    case 'spot-minami-strawberry':
+      return isJa
+        ? '完熟いちご狩り（1時間）：2/1〜4/12 大人 ¥2,400 / 小学生 ¥1,900（3歳〜未就学 ¥1,400・2歳以下無料 / 4/13以降は春料金）'
+        : 'Strawberry Picking (1 hr): Adult ¥2,400 / Elem. ¥1,900 (Ages 3–5 ¥1,400 / 2 & under Free; Spring rates from Apr 13)';
+    case 'spot-marine-viewer-nango':
+      return isJa
+        ? '水中観光船（約45分）：大人（中学生以上）¥2,400 / 小人（1歳〜小学生）¥1,200 / 0歳無料'
+        : 'Underwater Sightseeing Boat (45 min): Adult (12+) ¥2,400 / Child (1 yr–Elem.) ¥1,200 / Under 1 Free';
+    case 'spot-hinata-no-yado':
+      return isJa
+        ? '日帰り温泉：大人（12歳以上）¥1,050 / 小人（6〜11歳）¥500 / 5歳以下無料（タオル・浴衣レンタルは現地別料金）'
+        : 'Day-trip Onsen: Adult (12+) ¥1,050 / Child (6–11) ¥500 / 5 & under Free';
+    default:
+      return null;
+  }
+};
+
 const hasCategoryOpenSlotOnDate = (
   spot: NichinanSpot | undefined,
   cat: SlotCategory,
   selectedDate: string,
-  av: AppViewTranslation
+  av: AppViewTranslation,
+  lang: Language = 'ja'
 ): boolean => {
   if (!isCategoryAvailable(spot, cat)) return false;
   const options = getTimeSlotOptions(av);
   return options[cat].some(
-    (s) => getSlotAvailability(spot, cat, s.range, selectedDate, av).available
+    (s) => getSlotAvailability(spot, cat, s.range, selectedDate, av, lang).available
   );
 };
 
@@ -205,11 +270,12 @@ const getDefaultSlotForCategory = (
   spot: NichinanSpot | undefined,
   cat: SlotCategory,
   selectedDate: string | undefined,
-  av: AppViewTranslation
+  av: AppViewTranslation,
+  lang: Language = 'ja'
 ): string => {
   const slots = getTimeSlotOptions(av)[cat];
   const firstOpen = slots.find(
-    (s) => getSlotAvailability(spot, cat, s.range, selectedDate, av).available
+    (s) => getSlotAvailability(spot, cat, s.range, selectedDate, av, lang).available
   );
   return (firstOpen || slots[0]).range;
 };
@@ -217,24 +283,25 @@ const getDefaultSlotForCategory = (
 const getDefaultSlotForSpot = (
   spot: NichinanSpot | undefined,
   selectedDate: string | undefined,
-  av: AppViewTranslation
+  av: AppViewTranslation,
+  lang: Language = 'ja'
 ): { category: SlotCategory; range: string } => {
   const order: SlotCategory[] = ['day', 'sunset', 'night'];
   if (selectedDate) {
     const firstWithFutureSlot = order.find((cat) =>
-      hasCategoryOpenSlotOnDate(spot, cat, selectedDate, av)
+      hasCategoryOpenSlotOnDate(spot, cat, selectedDate, av, lang)
     );
     if (firstWithFutureSlot) {
       return {
         category: firstWithFutureSlot,
-        range: getDefaultSlotForCategory(spot, firstWithFutureSlot, selectedDate, av),
+        range: getDefaultSlotForCategory(spot, firstWithFutureSlot, selectedDate, av, lang),
       };
     }
   }
   const firstCat = order.find((cat) => isCategoryAvailable(spot, cat)) || 'day';
   return {
     category: firstCat,
-    range: getDefaultSlotForCategory(spot, firstCat, selectedDate, av),
+    range: getDefaultSlotForCategory(spot, firstCat, selectedDate, av, lang),
   };
 };
 
@@ -277,8 +344,11 @@ export const BookingView: React.FC<BookingViewProps> = ({
   );
   const rawSpot = bookableSpots.find((s) => s.id === selectedSpotId) || bookableSpots[0];
   const currentSpot = getLocalizedSpot(rawSpot, currentLanguage);
+  const isGroupOnlySpot =
+    rawSpot?.id === 'spot-sunmesse' || rawSpot?.reservationType === 'group_only';
+  const minGuestsRequired = isGroupOnlySpot ? 15 : 1;
 
-  const initialDefaultSlot = getDefaultSlotForSpot(rawSpot, todayStr, av);
+  const initialDefaultSlot = getDefaultSlotForSpot(rawSpot, todayStr, av, currentLanguage);
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
   const [selectedCategory, setSelectedCategory] = useState<SlotCategory>(
     initialDefaultSlot.category
@@ -319,7 +389,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
     setOptionCounts({});
     setOptionInputStrs({});
     const nextSpot = bookableSpots.find((s) => s.id === spotId);
-    const nextDefault = getDefaultSlotForSpot(nextSpot, selectedDate, av);
+    const nextDefault = getDefaultSlotForSpot(nextSpot, selectedDate, av, currentLanguage);
     setSelectedCategory(nextDefault.category);
     setSelectedTimeRange(nextDefault.range);
   };
@@ -332,10 +402,11 @@ export const BookingView: React.FC<BookingViewProps> = ({
       selectedCategory,
       selectedTimeRange,
       nextDate,
-      av
+      av,
+      currentLanguage
     );
     if (!currentStatus.available) {
-      const nextDefault = getDefaultSlotForSpot(rawSpot, nextDate, av);
+      const nextDefault = getDefaultSlotForSpot(rawSpot, nextDate, av, currentLanguage);
       setSelectedCategory(nextDefault.category);
       setSelectedTimeRange(nextDefault.range);
     }
@@ -469,20 +540,43 @@ export const BookingView: React.FC<BookingViewProps> = ({
   const totalAssignedOptionGuests = selectedOptionsDetail.reduce((sum, item) => sum + item.count, 0);
   const remainingOptionGuests = Math.max(0, totalGuests - totalAssignedOptionGuests);
   const hasSpotOptions = Boolean(
-    currentSpot?.reservationOptions && currentSpot.reservationOptions.length > 0
+    rawSpot?.reservationOptions &&
+      rawSpot.reservationOptions.length > 0 &&
+      currentSpot?.reservationOptions &&
+      currentSpot.reservationOptions.length > 0
   );
-  const hasValidGuestCount = totalGuests > 0;
+  const hasValidGuestCount = totalGuests >= minGuestsRequired;
+  const isBelowGroupMin = isGroupOnlySpot && totalGuests > 0 && totalGuests < minGuestsRequired;
+  const remainingMinGuests = Math.max(0, minGuestsRequired - totalGuests);
+  const guestMinAlertMsg =
+    currentLanguage === 'ja'
+      ? `サンメッセ日南の事前予約は合計15名以上の団体限定です（現在 ${totalGuests}名・あと ${remainingMinGuests}名 必要です）。14名以下の個人・少人数のお客様は事前予約不要で当日そのままご入場いただけます。`
+      : `Advance booking for SunMesse Nichinan requires a group of at least 15 guests (currently ${totalGuests}; add ${remainingMinGuests} more). Parties of 14 or fewer may enter on the day without reservation.`;
+  const guestBlockedMinMsg =
+    currentLanguage === 'ja'
+      ? `合計15名以上で予約可能です（現在 ${totalGuests}名・あと ${remainingMinGuests}名）`
+      : `At least 15 guests required (${remainingMinGuests} more needed)`;
+  const guestNextMinLabel =
+    currentLanguage === 'ja'
+      ? `15名以上で予約可能（あと${remainingMinGuests}名）`
+      : `Min. 15 guests (+${remainingMinGuests})`;
+  const guestErrMinMsg =
+    currentLanguage === 'ja'
+      ? 'サンメッセ日南は合計15名以上から事前予約が可能です。人数を追加してください。'
+      : 'SunMesse Nichinan requires at least 15 guests for advance booking.';
   const isOptionAllocationComplete = !hasSpotOptions || totalAssignedOptionGuests === totalGuests;
   const canProceedStep2 = hasValidGuestCount && isOptionAllocationComplete;
 
   const selectedOption =
-    selectedOptionsDetail.length > 0
+    hasSpotOptions && selectedOptionsDetail.length > 0
       ? selectedOptionsDetail
           .map((item) => `${item.name} (${item.count}${av.common.guestUnit.trim()})`)
           .join(' / ')
-      : b.basicPlanNoOptions;
+      : undefined;
 
-  const totalOptionPrice = selectedOptionsDetail.reduce((sum, item) => sum + item.subtotal, 0);
+  const totalOptionPrice = hasSpotOptions
+    ? selectedOptionsDetail.reduce((sum, item) => sum + item.subtotal, 0)
+    : 0;
 
   const toggleOptionSelection = (idx: number) => {
     const currentlyChecked = Boolean(selectedOptionsMap[idx]);
@@ -557,9 +651,10 @@ export const BookingView: React.FC<BookingViewProps> = ({
     setFormError('');
   };
 
-  // Pricing rules
-  const pricePerAdult = currentSpot?.reservationPriceAdult || 1000;
-  const pricePerChild = currentSpot?.reservationPriceChild || 500;
+  // Pricing rules (accurate official facility pricing including weekday/weekend for Kitago)
+  const pricePerAdult = getEffectiveSpotAdultPrice(rawSpot, selectedDate);
+  const pricePerChild = rawSpot?.reservationPriceChild ?? 500;
+  const pricingDetailNote = getSpotPricingDetailNote(rawSpot?.id, currentLanguage);
   const baseAmount = adultCount * pricePerAdult + childCount * pricePerChild;
   const totalAmount = Math.max(0, baseAmount + totalOptionPrice);
 
@@ -574,27 +669,32 @@ export const BookingView: React.FC<BookingViewProps> = ({
     selectedCategory,
     selectedTimeRange,
     selectedDate,
-    av
+    av,
+    currentLanguage
   );
   const isCurrentSelectionAvailable =
     dateAvailability.isAvailable && currentCategoryAvailable && currentSlotStatus.available;
   const hasAnySlotToday = (['day', 'sunset', 'night'] as SlotCategory[]).some((cat) =>
-    hasCategoryOpenSlotOnDate(rawSpot, cat, selectedDate, av)
+    hasCategoryOpenSlotOnDate(rawSpot, cat, selectedDate, av, currentLanguage)
   );
 
   const handleCategoryChange = (cat: SlotCategory) => {
     if (
-      !hasCategoryOpenSlotOnDate(rawSpot, cat, selectedDate, av) &&
+      !hasCategoryOpenSlotOnDate(rawSpot, cat, selectedDate, av, currentLanguage) &&
       isCategoryAvailable(rawSpot, cat)
     ) {
       return;
     }
     setSelectedCategory(cat);
-    setSelectedTimeRange(getDefaultSlotForCategory(rawSpot, cat, selectedDate, av));
+    setSelectedTimeRange(getDefaultSlotForCategory(rawSpot, cat, selectedDate, av, currentLanguage));
   };
 
-  const handleConfirmReservation = () => {
-    if (!hasValidGuestCount || !isOptionAllocationComplete) {
+  const handleConfirmReservation = async () => {
+    if (!hasValidGuestCount) {
+      setFormError(isBelowGroupMin ? guestErrMinMsg : b.errSubmitInvalidStep2);
+      return;
+    }
+    if (!isOptionAllocationComplete) {
       setFormError(b.errSubmitInvalidStep2);
       return;
     }
@@ -609,7 +709,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
     setFormError('');
     setIsProcessing(true);
 
-    setTimeout(() => {
+    try {
       const uniqueId = `NCN-${selectedDate.replace(/-/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
       let bookedAtStr = new Date().toLocaleString('ja-JP');
       try {
@@ -631,20 +731,30 @@ export const BookingView: React.FC<BookingViewProps> = ({
         adultCount,
         childCount,
         selectedOption,
-        selectedOptionsDetail,
+        selectedOptionsDetail:
+          hasSpotOptions && selectedOptionsDetail.length > 0 ? selectedOptionsDetail : undefined,
         totalAmount,
         paymentMethod,
         status: 'valid',
         bookedAt: bookedAtStr,
       };
 
-      storageService.addReservation(newReservation);
+      const savedReservation = await storageService.createReservationOnServer(newReservation);
+      onBookingCompleted(savedReservation);
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : currentLanguage === 'ja'
+          ? '予約の送信に失敗しました。通信環境をご確認のうえ再度お試しください。'
+          : 'Failed to submit reservation. Please check your connection and try again.';
+      setFormError(msg);
+    } finally {
       setIsProcessing(false);
-      onBookingCompleted(newReservation);
-    }, 900);
+    }
   };
 
-  const fallbackDefaultSlot = getDefaultSlotForSpot(rawSpot, selectedDate, av);
+  const fallbackDefaultSlot = getDefaultSlotForSpot(rawSpot, selectedDate, av, currentLanguage);
   const tomorrowStr = getTomorrowDateStr();
 
   return (
@@ -777,7 +887,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
                         <p className="text-[11px] text-slate-500 truncate">{loc.area}</p>
                         {spot.reservationType === 'group_only' && (
                           <span className="inline-block mt-1 text-[10px] font-bold text-sky-800 bg-sky-100/80 border border-sky-200 px-1.5 py-0.5 rounded">
-                            {b.groupOnlyBadge}
+                            {b.groupOnlyBadge}（{currentLanguage === 'ja' ? '団体15名〜 / 通常¥1,000' : 'Group 15+ / Reg ¥1,000'}）
                           </span>
                         )}
                       </div>
@@ -912,7 +1022,8 @@ export const BookingView: React.FC<BookingViewProps> = ({
                     rawSpot,
                     catItem.id,
                     selectedDate,
-                    av
+                    av,
+                    currentLanguage
                   );
                   const isPastCategory = isOpen && !hasFutureSlot;
                   const isSelected = selectedCategory === catItem.id;
@@ -1034,7 +1145,8 @@ export const BookingView: React.FC<BookingViewProps> = ({
                       selectedCategory,
                       slot.range,
                       selectedDate,
-                      av
+                      av,
+                      currentLanguage
                     );
                     const isPast = Boolean(slotStatus.isPast);
                     const isSelected = selectedTimeRange === slot.range && !isPast;
@@ -1263,7 +1375,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
                 <div>
                   <span className="text-sm font-bold text-slate-800">{b.childLabel}</span>
                   <span className="block text-xs text-slate-500">
-                    {fmt(b.childSub, { price: pricePerChild.toLocaleString() })}
+                    {fmt(b.perGuestUnit, { price: pricePerChild.toLocaleString() })}
                   </span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -1299,16 +1411,23 @@ export const BookingView: React.FC<BookingViewProps> = ({
                 </div>
               </div>
 
+              {pricingDetailNote && (
+                <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 flex items-start gap-2 text-xs text-amber-950 leading-relaxed">
+                  <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <span>{pricingDetailNote}</span>
+                </div>
+              )}
+
               {!hasValidGuestCount && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-center gap-2 text-xs font-bold text-rose-700">
-                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                  <span>{b.zeroGuestsAlert}</span>
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-2 text-xs font-bold text-rose-700 leading-relaxed">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>{isBelowGroupMin ? guestMinAlertMsg : b.zeroGuestsAlert}</span>
                 </div>
               )}
             </div>
 
             {/* Spot Options if available (Multi-select + Required total = totalGuests) */}
-            {currentSpot.reservationOptions && currentSpot.reservationOptions.length > 0 && (
+            {hasSpotOptions && currentSpot.reservationOptions && (
               <div className="space-y-2.5 pt-2 border-t border-slate-100">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
@@ -1498,35 +1617,36 @@ export const BookingView: React.FC<BookingViewProps> = ({
                   <span className="font-bold">¥{baseAmount.toLocaleString()}</span>
                 </div>
 
-                {selectedOptionsDetail.length > 0 ? (
-                  selectedOptionsDetail.map((item, idx) => (
-                    <div key={idx} className="flex items-center justify-between text-slate-700 gap-2">
-                      <span className="truncate">
-                        {fmt(b.optionPrefix, { name: item.name, count: item.count })}
-                      </span>
-                      <span
-                        className={`font-bold shrink-0 ${
-                          item.subtotal > 0
-                            ? 'text-amber-800'
+                {hasSpotOptions &&
+                  (selectedOptionsDetail.length > 0 ? (
+                    selectedOptionsDetail.map((item, idx) => (
+                      <div key={idx} className="flex items-center justify-between text-slate-700 gap-2">
+                        <span className="truncate">
+                          {fmt(b.optionPrefix, { name: item.name, count: item.count })}
+                        </span>
+                        <span
+                          className={`font-bold shrink-0 ${
+                            item.subtotal > 0
+                              ? 'text-amber-800'
+                              : item.subtotal < 0
+                              ? 'text-emerald-700'
+                              : 'text-slate-600'
+                          }`}
+                        >
+                          {item.subtotal > 0
+                            ? `+¥${item.subtotal.toLocaleString()}`
                             : item.subtotal < 0
-                            ? 'text-emerald-700'
-                            : 'text-slate-600'
-                        }`}
-                      >
-                        {item.subtotal > 0
-                          ? `+¥${item.subtotal.toLocaleString()}`
-                          : item.subtotal < 0
-                          ? `-¥${Math.abs(item.subtotal).toLocaleString()}`
-                          : '¥0'}
-                      </span>
+                            ? `-¥${Math.abs(item.subtotal).toLocaleString()}`
+                            : '¥0'}
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="flex items-center justify-between text-slate-500">
+                      <span>{b.noExtraOptionsLabel}</span>
+                      <span className="font-bold">¥0</span>
                     </div>
-                  ))
-                ) : (
-                  <div className="flex items-center justify-between text-slate-500">
-                    <span>{b.noExtraOptionsLabel}</span>
-                    <span className="font-bold">¥0</span>
-                  </div>
-                )}
+                  ))}
               </div>
 
               <div className="flex items-center justify-between">
@@ -1550,7 +1670,9 @@ export const BookingView: React.FC<BookingViewProps> = ({
 
             <div className="pt-2 flex flex-col items-end gap-1.5">
               {!hasValidGuestCount ? (
-                <p className="text-xs font-bold text-rose-600">{b.step2BlockedZero}</p>
+                <p className="text-xs font-bold text-rose-600">
+                  {isBelowGroupMin ? guestBlockedMinMsg : b.step2BlockedZero}
+                </p>
               ) : !isOptionAllocationComplete ? (
                 <p className="text-xs font-bold text-rose-600">
                   {fmt(b.step2BlockedOptions, {
@@ -1566,7 +1688,7 @@ export const BookingView: React.FC<BookingViewProps> = ({
                 disabled={!canProceedStep2}
                 onClick={() => {
                   if (!hasValidGuestCount) {
-                    setFormError(b.step2ErrZero);
+                    setFormError(isBelowGroupMin ? guestErrMinMsg : b.step2ErrZero);
                     return;
                   }
                   if (!isOptionAllocationComplete) {
@@ -1589,7 +1711,9 @@ export const BookingView: React.FC<BookingViewProps> = ({
               >
                 <span>
                   {!hasValidGuestCount
-                    ? b.step2NextZero
+                    ? isBelowGroupMin
+                      ? guestNextMinLabel
+                      : b.step2NextZero
                     : !isOptionAllocationComplete
                     ? fmt(b.step2NextOptions, { remaining: remainingOptionGuests })
                     : b.step2NextReady}
@@ -1654,24 +1778,32 @@ export const BookingView: React.FC<BookingViewProps> = ({
                   })}
                 </strong>
 
-                <span>{b.summaryOptions}</span>
-                <strong className="text-slate-900 text-right break-words pl-2">
-                  {selectedOption}
-                </strong>
+                {hasSpotOptions && selectedOption && (
+                  <>
+                    <span>{b.summaryOptions}</span>
+                    <strong className="text-slate-900 text-right break-words pl-2">
+                      {selectedOption}
+                    </strong>
+                  </>
+                )}
 
                 <span>{b.summaryBaseFee}</span>
                 <strong className="text-slate-700 text-right">
                   ¥{baseAmount.toLocaleString()}
                 </strong>
 
-                <span>{b.summaryOptionFee}</span>
-                <strong className="text-slate-700 text-right">
-                  {totalOptionPrice > 0
-                    ? `+¥${totalOptionPrice.toLocaleString()}`
-                    : totalOptionPrice < 0
-                    ? `-¥${Math.abs(totalOptionPrice).toLocaleString()}`
-                    : '¥0'}
-                </strong>
+                {hasSpotOptions && (
+                  <>
+                    <span>{b.summaryOptionFee}</span>
+                    <strong className="text-slate-700 text-right">
+                      {totalOptionPrice > 0
+                        ? `+¥${totalOptionPrice.toLocaleString()}`
+                        : totalOptionPrice < 0
+                        ? `-¥${Math.abs(totalOptionPrice).toLocaleString()}`
+                        : '¥0'}
+                    </strong>
+                  </>
+                )}
 
                 <span>{b.summaryTotal}</span>
                 <strong className="text-amber-800 font-extrabold text-sm text-right">

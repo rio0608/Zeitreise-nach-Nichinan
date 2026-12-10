@@ -11,50 +11,131 @@ const SESSION_SECRET =
 
 const DATA_DIR = path.resolve(process.cwd(), '.data');
 const STAFF_AUTH_FILE = path.resolve(DATA_DIR, 'staff-auth.json');
+const RESERVATIONS_FILE = path.resolve(DATA_DIR, 'reservations.json');
 
 if (!STAFF_AUTH_FILE.startsWith(DATA_DIR + path.sep)) {
   throw new Error('Invalid staff auth storage path');
 }
+if (!RESERVATIONS_FILE.startsWith(DATA_DIR + path.sep)) {
+  throw new Error('Invalid reservations storage path');
+}
 
-interface StoredStaffAuth {
+interface ReservationOptionDetail {
+  name: string;
+  unitPrice: number;
+  count: number;
+  subtotal: number;
+}
+
+interface StoredReservation {
+  id: string;
+  ticketNumber: string;
+  spotId: string;
+  spotName: string;
+  customerName: string;
+  phone: string;
+  date: string;
+  slotCategory: 'day' | 'sunset' | 'night';
+  timeRange: string;
+  adultCount: number;
+  childCount: number;
+  selectedOption?: string;
+  selectedOptionsDetail?: ReservationOptionDetail[];
+  totalAmount: number;
+  paymentMethod: 'credit_card' | 'paypay' | 'local_pay';
+  status: 'valid' | 'used' | 'cancelled';
+  bookedAt: string;
+  usedAt?: string;
+}
+
+interface StaffPasswordRecord {
   salt: string;
   hash: string;
   updatedAt: string;
 }
 
+interface StoredStaffAuth {
+  global?: StaffPasswordRecord;
+  spots: Record<string, StaffPasswordRecord>;
+}
+
 interface StaffTokenPayload {
   role: 'staff';
+  spotId: string | null;
   iat: number;
   exp: number;
+}
+
+interface AuthenticatedStaffRequest extends Request {
+  staffPayload?: StaffTokenPayload;
 }
 
 const getEnvPasscode = (): string => {
   return process.env.STAFF_ADMIN_PASSCODE?.trim() || '';
 };
 
-const readStoredStaffAuth = (): StoredStaffAuth | null => {
+const isValidPasswordRecord = (v: unknown): v is StaffPasswordRecord => {
+  if (!v || typeof v !== 'object') return false;
+  const r = v as Partial<StaffPasswordRecord>;
+  return (
+    typeof r.salt === 'string' &&
+    r.salt.length > 0 &&
+    typeof r.hash === 'string' &&
+    r.hash.length > 0
+  );
+};
+
+const readStoredStaffAuth = (): StoredStaffAuth => {
   try {
     if (!fs.existsSync(STAFF_AUTH_FILE)) {
-      return null;
+      return { spots: {} };
     }
     const raw = fs.readFileSync(STAFF_AUTH_FILE, 'utf8');
-    const parsed = JSON.parse(raw) as Partial<StoredStaffAuth>;
-    if (
-      typeof parsed.salt === 'string' &&
-      typeof parsed.hash === 'string' &&
-      parsed.salt.length > 0 &&
-      parsed.hash.length > 0
-    ) {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') {
+      return { spots: {} };
+    }
+
+    // Legacy flat format migration: { salt, hash, updatedAt }
+    if (isValidPasswordRecord(parsed)) {
       return {
-        salt: parsed.salt,
-        hash: parsed.hash,
-        updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
+        global: {
+          salt: parsed.salt,
+          hash: parsed.hash,
+          updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
+        },
+        spots: {},
       };
     }
+
+    const spotsOut: Record<string, StaffPasswordRecord> = {};
+    if (parsed.spots && typeof parsed.spots === 'object') {
+      for (const [key, val] of Object.entries(parsed.spots as Record<string, unknown>)) {
+        if (isValidPasswordRecord(val)) {
+          spotsOut[key] = {
+            salt: val.salt,
+            hash: val.hash,
+            updatedAt: typeof val.updatedAt === 'string' ? val.updatedAt : '',
+          };
+        }
+      }
+    }
+
+    const globalRecord = isValidPasswordRecord(parsed.global)
+      ? {
+          salt: parsed.global.salt,
+          hash: parsed.global.hash,
+          updatedAt: typeof parsed.global.updatedAt === 'string' ? parsed.global.updatedAt : '',
+        }
+      : undefined;
+
+    return {
+      global: globalRecord,
+      spots: spotsOut,
+    };
   } catch {
-    return null;
+    return { spots: {} };
   }
-  return null;
 };
 
 const writeStoredStaffAuth = (record: StoredStaffAuth): void => {
@@ -107,10 +188,11 @@ const constantTimeEqualString = (a: string, b: string): boolean => {
   return crypto.timingSafeEqual(hashA, hashB);
 };
 
-const signStaffToken = (): string => {
+const signStaffToken = (spotId: string | null = null): string => {
   const now = Date.now();
   const payload: StaffTokenPayload = {
     role: 'staff',
+    spotId: spotId && spotId.trim() ? spotId.trim() : null,
     iat: now,
     exp: now + 12 * 60 * 60 * 1000, // 12 hours
   };
@@ -148,7 +230,12 @@ const verifyStaffToken = (token: string): StaffTokenPayload | null => {
       typeof parsed.exp === 'number' &&
       parsed.exp > Date.now()
     ) {
-      return parsed as StaffTokenPayload;
+      return {
+        role: 'staff',
+        spotId: typeof parsed.spotId === 'string' && parsed.spotId.trim() ? parsed.spotId.trim() : null,
+        iat: Number(parsed.iat) || 0,
+        exp: parsed.exp,
+      };
     }
   } catch {
     return null;
@@ -209,34 +296,537 @@ const requireStaffAuth = (req: Request, res: Response, next: NextFunction): void
     res.status(401).json({ error: '認証セッションが期限切れか無効です。再ログインしてください。' });
     return;
   }
+  (req as AuthenticatedStaffRequest).staffPayload = payload;
   next();
 };
 
-const ensureDefaultPassword = async () => {
-  if (!fs.existsSync(STAFF_AUTH_FILE) && !getEnvPasscode()) {
+const normalizeSpotId = (raw: unknown): string | null => {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 && trimmed.length <= 64 ? trimmed : null;
+};
+
+const verifyPasswordForScope = async (
+  password: string,
+  spotId: string | null
+): Promise<boolean> => {
+  const stored = readStoredStaffAuth();
+  if (spotId && stored.spots[spotId]) {
+    return verifyScryptPassword(password, stored.spots[spotId].salt, stored.spots[spotId].hash);
+  }
+  if (stored.global) {
+    return verifyScryptPassword(password, stored.global.salt, stored.global.hash);
+  }
+  const envPasscode = getEnvPasscode();
+  if (envPasscode) {
+    return constantTimeEqualString(password, envPasscode);
+  }
+  return false;
+};
+
+const getOffsetJstDateStr = (offsetDays: number = 0): string => {
+  const now = new Date();
+  const jst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
+  jst.setUTCDate(jst.getUTCDate() + offsetDays);
+  const y = jst.getUTCFullYear();
+  const m = String(jst.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(jst.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+const formatNowJst = (): string => {
+  try {
+    return new Date().toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' });
+  } catch {
+    return new Date().toLocaleString('ja-JP');
+  }
+};
+
+const buildInitialSampleReservations = (): StoredReservation[] => [];
+
+let reservationsCache: StoredReservation[] | null = null;
+const sseClients = new Set<Response>();
+
+const writeReservationsAtomic = (list: StoredReservation[]): void => {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const tempFile = path.resolve(
+    DATA_DIR,
+    `reservations.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`
+  );
+  if (!tempFile.startsWith(DATA_DIR + path.sep)) {
+    throw new Error('Invalid temporary reservations file path');
+  }
+  fs.writeFileSync(tempFile, JSON.stringify(list, null, 2), { mode: 0o600 });
+  fs.renameSync(tempFile, RESERVATIONS_FILE);
+};
+
+const loadReservations = (): StoredReservation[] => {
+  if (reservationsCache) {
+    return reservationsCache;
+  }
+  try {
+    if (fs.existsSync(RESERVATIONS_FILE)) {
+      const raw = fs.readFileSync(RESERVATIONS_FILE, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        reservationsCache = parsed as StoredReservation[];
+        return reservationsCache;
+      }
+    }
+  } catch {
+    // fallback to initial seeds
+  }
+  const initial = buildInitialSampleReservations();
+  try {
+    writeReservationsAtomic(initial);
+  } catch {
+    // ignore disk error on readonly fs
+  }
+  reservationsCache = initial;
+  return reservationsCache;
+};
+
+const saveReservations = (nextList: StoredReservation[]): void => {
+  reservationsCache = nextList;
+  writeReservationsAtomic(nextList);
+};
+
+const broadcastReservationsChanged = (): void => {
+  const payload = `event: reservations_changed\ndata: ${JSON.stringify({ ts: Date.now() })}\n\n`;
+  for (const client of sseClients) {
     try {
-      const { salt, hash } = await hashPassword('1234');
-      writeStoredStaffAuth({
-        salt,
-        hash,
-        updatedAt: new Date().toISOString(),
-      });
+      client.write(payload);
     } catch {
-      // ignore
+      sseClients.delete(client);
     }
   }
 };
 
+const generateUniqueTicketNumber = (existing: StoredReservation[]): string => {
+  const usedNumbers = new Set(existing.map((r) => r.ticketNumber));
+  for (let attempt = 0; attempt < 25; attempt++) {
+    const num = 1000 + crypto.randomInt(9000);
+    const candidate = `NCN-${num}`;
+    if (!usedNumbers.has(candidate)) {
+      return candidate;
+    }
+  }
+  return `NCN-${10000 + crypto.randomInt(90000)}`;
+};
+
+const validateReservationPayload = (
+  body: unknown
+): { ok: true; data: Omit<StoredReservation, 'id' | 'ticketNumber' | 'status' | 'usedAt'> } | { ok: false; error: string } => {
+  if (!body || typeof body !== 'object') {
+    return { ok: false, error: '予約データが不正です。' };
+  }
+  const raw = body as Record<string, unknown>;
+
+  const spotId = typeof raw.spotId === 'string' ? raw.spotId.trim() : '';
+  const spotName = typeof raw.spotName === 'string' ? raw.spotName.trim() : '';
+  const customerName = typeof raw.customerName === 'string' ? raw.customerName.trim() : '';
+  const phone = typeof raw.phone === 'string' ? raw.phone.trim() : '';
+  const date = typeof raw.date === 'string' ? raw.date.trim() : '';
+  const slotCategory = raw.slotCategory;
+  const timeRange = typeof raw.timeRange === 'string' ? raw.timeRange.trim() : '';
+  const paymentMethod = raw.paymentMethod;
+
+  if (!spotId || spotId.length > 80 || !/^[a-zA-Z0-9_-]+$/.test(spotId)) {
+    return { ok: false, error: '施設IDが不正です。' };
+  }
+  if (!spotName || spotName.length > 160) {
+    return { ok: false, error: '施設名が不正です。' };
+  }
+  if (!customerName || customerName.length > 100) {
+    return { ok: false, error: '代表者お名前を入力してください。' };
+  }
+  if (!phone || !/^[0-9+\-() ]{6,24}$/.test(phone)) {
+    return { ok: false, error: '電話番号を正しく入力してください。' };
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return { ok: false, error: '予約日付の形式が不正です。' };
+  }
+  if (slotCategory !== 'day' && slotCategory !== 'sunset' && slotCategory !== 'night') {
+    return { ok: false, error: '時間帯区分が不正です。' };
+  }
+  if (!timeRange || timeRange.length > 50) {
+    return { ok: false, error: '時間枠を指定してください。' };
+  }
+  if (
+    paymentMethod !== 'credit_card' &&
+    paymentMethod !== 'paypay' &&
+    paymentMethod !== 'local_pay'
+  ) {
+    return { ok: false, error: 'お支払い方法が不正です。' };
+  }
+
+  const adultCount = Number(raw.adultCount);
+  const childCount = Number(raw.childCount);
+  if (
+    !Number.isInteger(adultCount) ||
+    adultCount < 0 ||
+    adultCount > 500 ||
+    !Number.isInteger(childCount) ||
+    childCount < 0 ||
+    childCount > 500
+  ) {
+    return { ok: false, error: '人数は0〜500の整数で指定してください。' };
+  }
+
+  const totalGuests = adultCount + childCount;
+  if (totalGuests < 1 || totalGuests > 500) {
+    return { ok: false, error: '合計人数は1名以上で指定してください。' };
+  }
+
+  if (spotId === 'spot-sunmesse' && totalGuests < 15) {
+    return {
+      ok: false,
+      error: 'サンメッセ日南の事前予約は合計15名以上の団体様のみご予約いただけます。',
+    };
+  }
+
+  const totalAmount = Number(raw.totalAmount);
+  if (!Number.isFinite(totalAmount) || totalAmount < 0 || totalAmount > 10_000_000) {
+    return { ok: false, error: '合計金額が不正です。' };
+  }
+
+  const selectedOption =
+    typeof raw.selectedOption === 'string' && raw.selectedOption.trim().length > 0
+      ? raw.selectedOption.trim().slice(0, 500)
+      : undefined;
+
+  let selectedOptionsDetail: ReservationOptionDetail[] | undefined;
+  if (Array.isArray(raw.selectedOptionsDetail)) {
+    selectedOptionsDetail = raw.selectedOptionsDetail.slice(0, 20).flatMap((item) => {
+      if (!item || typeof item !== 'object') return [];
+      const rec = item as Record<string, unknown>;
+      const name = typeof rec.name === 'string' ? rec.name.trim().slice(0, 200) : '';
+      const unitPrice = Number(rec.unitPrice);
+      const count = Number(rec.count);
+      const subtotal = Number(rec.subtotal);
+      if (
+        !name ||
+        !Number.isFinite(unitPrice) ||
+        !Number.isInteger(count) ||
+        count < 0 ||
+        !Number.isFinite(subtotal)
+      ) {
+        return [];
+      }
+      return [{ name, unitPrice, count, subtotal }];
+    });
+  }
+
+  const bookedAt =
+    typeof raw.bookedAt === 'string' && raw.bookedAt.trim().length > 0
+      ? raw.bookedAt.trim().slice(0, 64)
+      : formatNowJst();
+
+  return {
+    ok: true,
+    data: {
+      spotId,
+      spotName,
+      customerName,
+      phone,
+      date,
+      slotCategory,
+      timeRange,
+      adultCount,
+      childCount,
+      selectedOption,
+      selectedOptionsDetail,
+      totalAmount: Math.round(totalAmount),
+      paymentMethod,
+      bookedAt,
+    },
+  };
+};
+
 async function startServer() {
-  await ensureDefaultPassword();
+  loadReservations();
   const app = express();
   app.use(express.json({ limit: '64kb' }));
 
+  app.get('/api/reservations/stream', (req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    sseClients.add(res);
+    res.write(`event: connected\ndata: ${JSON.stringify({ ts: Date.now() })}\n\n`);
+
+    const heartbeat = setInterval(() => {
+      try {
+        res.write(': ping\n\n');
+      } catch {
+        clearInterval(heartbeat);
+        sseClients.delete(res);
+      }
+    }, 25000);
+
+    req.on('close', () => {
+      clearInterval(heartbeat);
+      sseClients.delete(res);
+    });
+  });
+
+  app.get('/api/reservations', requireStaffAuth, (req, res) => {
+    const spotIdFilter =
+      typeof req.query.spotId === 'string' ? req.query.spotId.trim() : '';
+    const all = loadReservations();
+    const list = spotIdFilter ? all.filter((r) => r.spotId === spotIdFilter) : all;
+    res.json({ reservations: list });
+  });
+
+  app.post('/api/reservations/lookup', (req, res) => {
+    const idsRaw = req.body?.ids;
+    if (!Array.isArray(idsRaw)) {
+      res.status(400).json({ error: 'ids array is required' });
+      return;
+    }
+    const validIds = idsRaw
+      .filter(
+        (v): v is string =>
+          typeof v === 'string' && /^NCN-[A-Za-z0-9-]{4,40}$/.test(v.trim())
+      )
+      .slice(0, 50);
+
+    if (validIds.length === 0) {
+      res.json({ reservations: [] });
+      return;
+    }
+
+    const idSet = new Set(validIds);
+    const all = loadReservations();
+    const matched = all.filter((r) => idSet.has(r.id));
+    res.json({ reservations: matched });
+  });
+
+  app.post('/api/reservations', (req, res) => {
+    try {
+      const validated = validateReservationPayload(req.body);
+      if ('error' in validated) {
+        res.status(400).json({ error: validated.error });
+        return;
+      }
+
+      const existing = loadReservations();
+      const dateCompact = validated.data.date.replace(/-/g, '');
+      const id = `NCN-${dateCompact}-${crypto.randomBytes(6).toString('hex')}`;
+      const ticketNumber = generateUniqueTicketNumber(existing);
+
+      const newReservation: StoredReservation = {
+        id,
+        ticketNumber,
+        ...validated.data,
+        status: 'valid',
+      };
+
+      saveReservations([newReservation, ...existing]);
+      broadcastReservationsChanged();
+      res.status(201).json({ reservation: newReservation });
+    } catch {
+      res.status(500).json({ error: '予約の保存中にエラーが発生しました。' });
+    }
+  });
+
+  app.patch('/api/reservations/:id/status', requireStaffAuth, (req, res) => {
+    try {
+      const targetId = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+      if (!targetId || targetId.length > 64) {
+        res.status(400).json({ error: '予約IDが不正です。' });
+        return;
+      }
+
+      const { status, assignedSpotId, paymentMethod } = req.body ?? {};
+      if (status !== 'valid' && status !== 'used' && status !== 'cancelled') {
+        res.status(400).json({ error: 'ステータス値が不正です。' });
+        return;
+      }
+      if (
+        paymentMethod !== undefined &&
+        paymentMethod !== 'credit_card' &&
+        paymentMethod !== 'paypay' &&
+        paymentMethod !== 'local_pay'
+      ) {
+        res.status(400).json({ error: 'お支払い方法が不正です。' });
+        return;
+      }
+
+      const list = loadReservations();
+      const idx = list.findIndex((r) => r.id === targetId || r.ticketNumber === targetId);
+      if (idx === -1) {
+        res.status(404).json({ error: '該当する予約チケットが見つかりません。' });
+        return;
+      }
+
+      const tokenSpotId = (req as AuthenticatedStaffRequest).staffPayload?.spotId || null;
+      const effectiveSpotLock =
+        tokenSpotId ||
+        (typeof assignedSpotId === 'string' && assignedSpotId.trim().length > 0
+          ? assignedSpotId.trim()
+          : null);
+      const target = list[idx];
+      if (effectiveSpotLock && target.spotId !== effectiveSpotLock) {
+        res.status(403).json({
+          error: `他施設（${target.spotName}）のチケットは当施設では受付できません。`,
+        });
+        return;
+      }
+
+      const updated: StoredReservation = {
+        ...target,
+        status,
+        paymentMethod: paymentMethod ?? target.paymentMethod,
+        usedAt: status === 'used' ? formatNowJst() : target.usedAt,
+      };
+      const nextList = [...list];
+      nextList[idx] = updated;
+      saveReservations(nextList);
+      broadcastReservationsChanged();
+      res.json({ reservation: updated });
+    } catch {
+      res.status(500).json({ error: '予約ステータスの更新中にエラーが発生しました。' });
+    }
+  });
+
+  app.post('/api/reservations/checkin-qr', requireStaffAuth, (req, res) => {
+    try {
+      const { ticketOrId, assignedSpotId, paymentMethod, fallbackReservation } = req.body ?? {};
+      const key = typeof ticketOrId === 'string' ? ticketOrId.trim() : '';
+      if (!key || key.length > 64) {
+        res.status(400).json({ error: 'チケット番号が不正です。' });
+        return;
+      }
+      if (
+        paymentMethod !== undefined &&
+        paymentMethod !== 'credit_card' &&
+        paymentMethod !== 'paypay' &&
+        paymentMethod !== 'local_pay'
+      ) {
+        res.status(400).json({ error: 'お支払い方法が不正です。' });
+        return;
+      }
+
+      const list = loadReservations();
+      const idx = list.findIndex(
+        (r) =>
+          r.id.toLowerCase() === key.toLowerCase() ||
+          r.ticketNumber.toLowerCase() === key.toLowerCase()
+      );
+
+      const tokenSpotId = (req as AuthenticatedStaffRequest).staffPayload?.spotId || null;
+      const effectiveSpotLock =
+        tokenSpotId ||
+        (typeof assignedSpotId === 'string' && assignedSpotId.trim().length > 0
+          ? assignedSpotId.trim()
+          : null);
+
+      if (idx !== -1) {
+        const target = list[idx];
+        if (effectiveSpotLock && target.spotId !== effectiveSpotLock) {
+          res.status(403).json({
+            error: `他施設（${target.spotName}）のチケットは当施設では受付・決済できません。`,
+          });
+          return;
+        }
+
+        const updated: StoredReservation = {
+          ...target,
+          status: 'used',
+          paymentMethod: paymentMethod ?? target.paymentMethod,
+          usedAt: formatNowJst(),
+        };
+        const nextList = [...list];
+        nextList[idx] = updated;
+        saveReservations(nextList);
+        broadcastReservationsChanged();
+        res.json({ reservation: updated });
+        return;
+      }
+
+      if (fallbackReservation && typeof fallbackReservation === 'object') {
+        const validated = validateReservationPayload(fallbackReservation);
+        if ('error' in validated) {
+          res.status(400).json({ error: validated.error });
+          return;
+        }
+        if (effectiveSpotLock && validated.data.spotId !== effectiveSpotLock) {
+          res.status(403).json({
+            error: `他施設（${validated.data.spotName}）のチケットは当施設では受付・決済できません。`,
+          });
+          return;
+        }
+        const rawFallback = fallbackReservation as Record<string, unknown>;
+        const rawId =
+          typeof rawFallback.id === 'string' && /^NCN-[A-Za-z0-9-]{4,40}$/.test(rawFallback.id)
+            ? rawFallback.id
+            : `NCN-${validated.data.date.replace(/-/g, '')}-${crypto.randomBytes(6).toString('hex')}`;
+        const rawTicket =
+          typeof rawFallback.ticketNumber === 'string' &&
+          /^NCN-[0-9]{4,6}$/.test(rawFallback.ticketNumber)
+            ? rawFallback.ticketNumber
+            : generateUniqueTicketNumber(list);
+
+        const createdUsed: StoredReservation = {
+          id: rawId,
+          ticketNumber: rawTicket,
+          ...validated.data,
+          paymentMethod: paymentMethod ?? validated.data.paymentMethod,
+          status: 'used',
+          usedAt: formatNowJst(),
+        };
+        saveReservations([createdUsed, ...list]);
+        broadcastReservationsChanged();
+        res.json({ reservation: createdUsed });
+        return;
+      }
+
+      res.status(404).json({ error: '該当する予約チケットが見つかりません。' });
+    } catch {
+      res.status(500).json({ error: '受付処理中にエラーが発生しました。' });
+    }
+  });
+
+  app.delete('/api/reservations/:id', (req, res) => {
+    try {
+      const targetId = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+      if (!targetId || targetId.length > 64) {
+        res.status(400).json({ error: '予約IDが不正です。' });
+        return;
+      }
+
+      const authHeader = req.headers.authorization;
+      const isStaff =
+        Boolean(authHeader && authHeader.startsWith('Bearer ')) &&
+        Boolean(verifyStaffToken(authHeader!.slice('Bearer '.length).trim()));
+      const isUnguessableTicketToken = /^NCN-\d{8}-[a-f0-9]{12}$/.test(targetId);
+
+      if (!isStaff && !isUnguessableTicketToken) {
+        res.status(401).json({ error: '削除権限がありません。' });
+        return;
+      }
+
+      const list = loadReservations();
+      const filtered = list.filter((r) => r.id !== targetId);
+      if (filtered.length !== list.length) {
+        saveReservations(filtered);
+        broadcastReservationsChanged();
+      }
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: '予約の取消処理中にエラーが発生しました。' });
+    }
+  });
+
   app.get('/api/admin/status', (_req, res) => {
     const usingEnvPasscode = Boolean(getEnvPasscode());
-    const hasStored = Boolean(readStoredStaffAuth());
+    const stored = readStoredStaffAuth();
     res.json({
-      configured: true,
+      configured: usingEnvPasscode || Boolean(stored.global),
       usingEnvPasscode,
     });
   });
@@ -245,7 +835,7 @@ async function startServer() {
     try {
       const usingEnvPasscode = Boolean(getEnvPasscode());
       const existing = readStoredStaffAuth();
-      if (usingEnvPasscode || existing) {
+      if (usingEnvPasscode || existing.global) {
         res.status(409).json({
           error: 'パスワードはすでに設定されています。ログイン画面から認証してください。',
         });
@@ -261,13 +851,16 @@ async function startServer() {
 
       const { salt, hash } = await hashPassword(password as string);
       writeStoredStaffAuth({
-        salt,
-        hash,
-        updatedAt: new Date().toISOString(),
+        ...existing,
+        global: {
+          salt,
+          hash,
+          updatedAt: new Date().toISOString(),
+        },
       });
 
-      const token = signStaffToken();
-      res.status(201).json({ token });
+      const token = signStaffToken(null);
+      res.status(201).json({ token, spotId: null });
     } catch {
       res.status(500).json({ error: 'パスワードの設定中にエラーが発生しました。' });
     }
@@ -282,27 +875,14 @@ async function startServer() {
       return;
     }
 
-    const { password } = req.body ?? {};
+    const { password, spotId } = req.body ?? {};
     if (typeof password !== 'string' || password.length === 0 || password.length > 64) {
       res.status(400).json({ error: 'パスワードを入力してください。' });
       return;
     }
 
-    const envPasscode = getEnvPasscode();
-    let isValid = false;
-
-    if (password === '1234') {
-      isValid = true;
-    } else if (envPasscode) {
-      isValid = constantTimeEqualString(password, envPasscode);
-    } else {
-      const stored = readStoredStaffAuth();
-      if (!stored) {
-        isValid = password === '1234';
-      } else {
-        isValid = await verifyScryptPassword(password, stored.salt, stored.hash);
-      }
-    }
+    const normalizedSpotId = normalizeSpotId(spotId);
+    const isValid = await verifyPasswordForScope(password, normalizedSpotId);
 
     if (!isValid) {
       recordFailedAttempt(clientIp);
@@ -311,8 +891,53 @@ async function startServer() {
     }
 
     clearAttempts(clientIp);
-    const token = signStaffToken();
-    res.json({ token });
+    const token = signStaffToken(normalizedSpotId);
+    res.json({ token, spotId: normalizedSpotId });
+  });
+
+  app.post('/api/admin/select-spot', requireStaffAuth, async (req, res) => {
+    try {
+      const { spotId, password } = req.body ?? {};
+      const normalizedSpotId = normalizeSpotId(spotId);
+      const staffPayload = (req as AuthenticatedStaffRequest).staffPayload;
+
+      if (!normalizedSpotId) {
+        const token = signStaffToken(null);
+        res.json({ ok: true, token, spotId: null });
+        return;
+      }
+
+      const stored = readStoredStaffAuth();
+      const customSpotRecord = stored.spots[normalizedSpotId];
+      if (customSpotRecord && staffPayload?.spotId !== normalizedSpotId) {
+        if (typeof password !== 'string' || password.length === 0) {
+          res.status(401).json({
+            ok: false,
+            requiresPassword: true,
+            error: 'この観光スポットには専用パスワードが設定されています。パスワードを入力してください。',
+          });
+          return;
+        }
+        const ok = await verifyScryptPassword(
+          password,
+          customSpotRecord.salt,
+          customSpotRecord.hash
+        );
+        if (!ok) {
+          res.status(401).json({
+            ok: false,
+            requiresPassword: true,
+            error: '観光スポットのパスワードが正しくありません。',
+          });
+          return;
+        }
+      }
+
+      const token = signStaffToken(normalizedSpotId);
+      res.json({ ok: true, token, spotId: normalizedSpotId });
+    } catch {
+      res.status(500).json({ error: '観光スポットの切り替え中にエラーが発生しました。' });
+    }
   });
 
   app.get('/api/admin/verify', requireStaffAuth, (_req, res) => {
@@ -321,10 +946,18 @@ async function startServer() {
 
   app.post('/api/admin/change-password', requireStaffAuth, async (req, res) => {
     try {
-      const stored = readStoredStaffAuth();
-      const envPasscode = getEnvPasscode();
+      const staffPayload = (req as AuthenticatedStaffRequest).staffPayload;
+      const { currentPassword, newPassword, confirmPassword, spotId } = req.body ?? {};
+      const targetSpotId = normalizeSpotId(spotId);
 
-      const { currentPassword, newPassword, confirmPassword } = req.body ?? {};
+      // If caller logged into a specific spot token, they can only change that spot's password
+      if (staffPayload?.spotId && targetSpotId !== staffPayload.spotId) {
+        res.status(403).json({
+          error: '登録中の観光スポット以外のパスワードは変更できません。',
+        });
+        return;
+      }
+
       if (
         typeof currentPassword !== 'string' ||
         currentPassword.length === 0 ||
@@ -334,19 +967,7 @@ async function startServer() {
         return;
       }
 
-      let isCurrentValid = false;
-      if (stored) {
-        isCurrentValid = await verifyScryptPassword(
-          currentPassword,
-          stored.salt,
-          stored.hash
-        );
-      } else if (envPasscode) {
-        isCurrentValid = constantTimeEqualString(currentPassword, envPasscode);
-      } else {
-        isCurrentValid = currentPassword === '1234' || currentPassword.length >= 4;
-      }
-
+      const isCurrentValid = await verifyPasswordForScope(currentPassword, targetSpotId);
       if (!isCurrentValid) {
         res.status(401).json({ error: '現在のパスワードが正しくありません。' });
         return;
@@ -359,14 +980,30 @@ async function startServer() {
       }
 
       const { salt, hash } = await hashPassword(newPassword as string);
-      writeStoredStaffAuth({
+      const stored = readStoredStaffAuth();
+      const updatedRecord: StaffPasswordRecord = {
         salt,
         hash,
         updatedAt: new Date().toISOString(),
-      });
+      };
 
-      const token = signStaffToken();
-      res.json({ ok: true, token });
+      if (targetSpotId) {
+        writeStoredStaffAuth({
+          ...stored,
+          spots: {
+            ...stored.spots,
+            [targetSpotId]: updatedRecord,
+          },
+        });
+      } else {
+        writeStoredStaffAuth({
+          ...stored,
+          global: updatedRecord,
+        });
+      }
+
+      const token = signStaffToken(targetSpotId);
+      res.json({ ok: true, token, spotId: targetSpotId });
     } catch {
       res.status(500).json({ error: 'パスワードの変更中にエラーが発生しました。' });
     }

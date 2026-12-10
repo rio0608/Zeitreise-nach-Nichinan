@@ -7,10 +7,85 @@ import {
   TripDuration,
   TripPreference,
   Language,
+  SpotOperatingStatus,
 } from '../types';
 import { nichinanSpotsData } from '../data/initialData';
 import { getLocalizedSpot } from '../i18n/translations';
 import { getAppViewT, fmt } from '../i18n/appViewTranslations';
+import { APP_VIEWS_JA_EN } from '../i18n/appViewsJaEn';
+import type { SpotWeatherData } from './weatherService';
+import {
+  evaluateSpotDateAvailability,
+  getNichinanJstClock,
+} from './operatingStatusService';
+
+export type WeatherConditionChoice = 'auto' | 'sunny' | 'rainy';
+
+export const MARINE_SPOT_IDS = new Set<string>([
+  'spot-ocean-kayak',
+  'spot-marine-viewer-nango',
+  'spot-odotsu-beach',
+]);
+
+export const EXPOSED_OUTDOOR_IDS = new Set<string>([
+  'spot-sunmesse',
+  'spot-udo-shrine',
+  'spot-inohae-valley',
+  'spot-horikawa-canal',
+  'spot-carp-road',
+  'spot-stargazing-tour',
+]);
+
+export const RAIN_SAFE_INDOOR_IDS = new Set<string>([
+  'spot-hinata-no-yado',
+  'spot-hotel-kitago',
+  'spot-katsuo-aburi',
+  'spot-minami-strawberry',
+  'spot-obi-castle',
+  'spot-michi-nango',
+  'spot-carp-station',
+  'spot-aburatsu-bar',
+]);
+
+export function isWeatherBadForOutdoor(weather: SpotWeatherData | undefined | null): boolean {
+  if (!weather) return false;
+  return (
+    weather.weatherCategory === 'rain' ||
+    weather.weatherCategory === 'thunder' ||
+    weather.weatherCategory === 'fog' ||
+    weather.precipitation >= 0.3 ||
+    weather.precipitationProb >= 55 ||
+    weather.windSpeedKmH >= 22
+  );
+}
+
+export function getCourseSpotAdultCost(spot: NichinanSpot): number {
+  const jstDow = getNichinanJstClock().dayOfWeek;
+  const isWeekend = jstDow === 0 || jstDow === 6;
+
+  switch (spot.id) {
+    case 'spot-sunmesse':
+      // Regular walk-in adult entrance (¥900 applies only to 15+ group advance booking)
+      return 1000;
+    case 'spot-obi-castle':
+      // Town walk is free; Ayumi-chan食べあるき＆見学マップ reference is ¥1,000
+      return 1000;
+    case 'spot-katsuo-aburi':
+      return 1700;
+    case 'spot-hinata-no-yado':
+      return 1050;
+    case 'spot-hotel-kitago':
+      return isWeekend ? 1000 : 800;
+    case 'spot-minami-strawberry':
+      return 2400;
+    case 'spot-ocean-kayak':
+      return 5000;
+    case 'spot-marine-viewer-nango':
+      return 2400;
+    default:
+      return spot.requiresReservation ? spot.reservationPriceAdult ?? 0 : 0;
+  }
+}
 
 export interface LocationPreset {
   id: StartLocationId;
@@ -218,7 +293,7 @@ export function generateGoogleMapsRouteUrl(startLocationName: string, spotIds: s
   return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&waypoints=${waypoints}&travelmode=driving`;
 }
 
-// Curated Preset Recommended Courses
+// Curated Preset Recommended Courses (Official Verified Prices & Facilities)
 export const CURATED_PRESET_COURSES: ModelCourse[] = [
   {
     id: 'course-nichinan-classic-1day',
@@ -230,21 +305,22 @@ export const CURATED_PRESET_COURSES: ModelCourse[] = [
     estimatedTotalHours: '約 7.0 時間',
     recommendedTransport: 'レンタカー・車（推奨）',
     totalDistanceKm: 48.5,
-    estimatedBudgetAdult: 4200,
+    estimatedBudgetAdult: 3700,
     tags: ['王道定番', '絶景オーシャンビュー', '名物グルメ', '歴史町歩き'],
     startLocationName: '宮崎空港・青島方面（北側）',
+    containsMarineOrExposed: true,
     highlights: [
-      '完全復刻のモアイ像7体と太平洋の大パノラマ（サンメッセ日南）',
-      '断崖洞窟の朱塗り本殿で運玉投げ祈願（鵜戸神宮）',
-      '日本一の日南一本釣りカツオ炙り重ランチ（磯料理 びび）',
-      '重厚な大手門と鯉が泳ぐ武家屋敷通りの散策（飫肥城下町）',
+      '完全復刻のモアイ像7体と太平洋の大パノラマ（サンメッセ日南 / 大人¥1,000）',
+      '断崖洞窟の朱塗り本殿で運玉投げ祈願（鵜戸神宮 / 参拝無料）',
+      '日本一の日南一本釣りカツオ炙り重ランチ（魚料理 びびんや / ¥1,700）',
+      '重厚な大手門と鯉が泳ぐ武家屋敷通りの散策（飫肥城下町 / あゆみちゃんマップ¥1,000）',
     ],
     steps: [
       {
         spotId: 'spot-sunmesse',
         timeSlot: '09:30 - 11:00',
         durationMinutes: 90,
-        activityNote: 'モアイ像の前で記念撮影＆園内ラウンドカートで青い海を見下ろす丘の上へドライブ',
+        activityNote: 'モアイ像の前で記念撮影＆青い海を見下ろす丘の上を散策（通常個人大人1,000円 / 水曜定休）',
         transferNoteBefore: '宮崎方面より国道220号（日南海岸フェニックスロード）を南下',
         transferMinutesBefore: 35,
       },
@@ -252,7 +328,7 @@ export const CURATED_PRESET_COURSES: ModelCourse[] = [
         spotId: 'spot-udo-shrine',
         timeSlot: '11:15 - 12:15',
         durationMinutes: 60,
-        activityNote: '海食洞窟に鎮座する朱塗り本殿を参拝。崖下の「亀石」枡形へ運玉を投げ入れる名物祈願！',
+        activityNote: '海食洞窟に鎮座する朱塗り本殿を参拝。崖下の「亀石」枡形へ運玉を投げ入れる名物祈願（参拝無料）',
         transferNoteBefore: '車で約10分（日南海岸を南へ）',
         transferMinutesBefore: 8,
       },
@@ -260,7 +336,7 @@ export const CURATED_PRESET_COURSES: ModelCourse[] = [
         spotId: 'spot-katsuo-aburi',
         timeSlot: '12:45 - 14:00',
         durationMinutes: 75,
-        activityNote: '新鮮な一本釣りカツオを卓上七輪で炙り、特製タレと最後はお茶漬けで三度愉しむご当地ランチ',
+        activityNote: '新鮮な一本釣りカツオを卓上七輪で炙り、特製タレとお茶漬けで三度愉しむご当地ランチ（¥1,700 / 月曜定休）',
         transferNoteBefore: '車で約20分（油津港方面へ移動）',
         transferMinutesBefore: 20,
       },
@@ -268,7 +344,7 @@ export const CURATED_PRESET_COURSES: ModelCourse[] = [
         spotId: 'spot-obi-castle',
         timeSlot: '14:20 - 16:30',
         durationMinutes: 130,
-        activityNote: '飫肥杉の並木と石垣、武家屋敷を歩く。名物「飫肥天」や「厚焼玉子」の食べあるきMAPを活用！',
+        activityNote: '飫肥杉の並木と石垣、武家屋敷を歩く。あゆみちゃんマップ（¥1,000）で食べ歩きや施設見学を満喫！',
         transferNoteBefore: '車で約15分（飫肥城下町へ）',
         transferMinutesBefore: 15,
       },
@@ -276,22 +352,23 @@ export const CURATED_PRESET_COURSES: ModelCourse[] = [
   },
   {
     id: 'course-nichinan-night-stars',
-    title: '夕景マジックアワーから海辺の星空温泉＆ナイトバル 贅沢トワイライトコース',
-    catchphrase: '茜色に染まる水平線、波音を聞く露天風呂、満天の星と地ビールに酔いしれる夜の旅',
-    description: '日南の夜の魅力を存分に楽しむ特別なコース。夕暮れの海岸ドライブから、赤レンガ倉庫のナイトバル、海辺の星空露天風呂と天の川観賞まで日南ナイトを満喫します。',
+    title: '夕景マジックアワーから天然温泉ひなたの宿＆星空スポット 贅沢トワイライトコース',
+    catchphrase: 'ノスタルジックな夕暮れの運河、赤レンガの灯り、日帰り温泉ひなたの宿と満天の星をめぐる夜の旅',
+    description: '晴れた日の日南の夜を楽しむ特別コース。夕暮れの堀川運河から油津赤レンガ館・油津Yotten周辺、天然温泉ひなたの宿の日帰り入浴、栄松ビーチでの星空観賞まで満喫します。',
     duration: 'night_stay',
-    durationLabel: '夕方〜夜（約6時間）',
-    estimatedTotalHours: '約 6.0 時間',
+    durationLabel: '夕方〜夜（約5.5時間）',
+    estimatedTotalHours: '約 5.5 時間',
     recommendedTransport: '車 または タクシー利用',
-    totalDistanceKm: 11.2,
-    estimatedBudgetAdult: 6400,
-    tags: ['夕景サンセット', '夜温泉', 'クラフトビール', '星空・天の川'],
+    totalDistanceKm: 13.8,
+    estimatedBudgetAdult: 1050,
+    tags: ['夕景サンセット', '天然温泉', '歴史運河', '星空観賞'],
     startLocationName: '油津港・油津駅周辺',
+    containsMarineOrExposed: true,
     highlights: [
       'ガス灯が灯る石造り運河のノスタルジック散策（堀川運河）',
-      '大正ロマン赤レンガ倉庫テラスで宮崎クラフトビールと鮮魚料理（Yotten）',
-      '波音を聞き星空を仰ぐ太平洋一望の天然美肌温泉（南郷温泉）',
-      '街明かりのないビーチで寝転んで見上げる大パノラマの天の川（栄松ビーチ）',
+      '大正ロマンあふれる赤レンガ倉庫とYotten周辺の夜散歩（油津赤レンガ館 ＆ 油津Yotten）',
+      '天然温泉の日帰り入浴で旅の疲れをリフレッシュ（天然温泉 ひなたの宿 日南宮崎 / 大人¥1,050）',
+      '街明かりのないビーチで夜空を見上げる満天の星空観賞（栄松ビーチ / 無料）',
     ],
     steps: [
       {
@@ -304,45 +381,46 @@ export const CURATED_PRESET_COURSES: ModelCourse[] = [
       },
       {
         spotId: 'spot-aburatsu-bar',
-        timeSlot: '17:45 - 19:15',
-        durationMinutes: 90,
-        activityNote: 'ライトアップされた赤レンガ倉庫前のテラス席で、日南クラフトビール飲み比べと地元鮮魚ディナー',
+        timeSlot: '17:35 - 18:45',
+        durationMinutes: 70,
+        activityNote: '夕暮れからライトアップされる赤レンガ倉庫と油津Yotten周辺で地元グルメやカフェ休憩',
         transferNoteBefore: '徒歩約5分（運河沿い）',
         transferMinutesBefore: 5,
       },
       {
-        spotId: 'spot-nango-onsen',
-        timeSlot: '19:40 - 20:45',
+        spotId: 'spot-hinata-no-yado',
+        timeSlot: '18:55 - 20:00',
         durationMinutes: 65,
-        activityNote: '夜風を感じながら太平洋を望む天然温泉露天風呂へ。湯上がりは肌がすべすべになる美肌の湯',
-        transferNoteBefore: '車で約15分（南郷海岸へ南下）',
-        transferMinutesBefore: 15,
+        activityNote: '天然温泉ひなたの宿 日南宮崎で日帰り温泉を満喫（大人¥1,050 / 最終受付21:00）',
+        transferNoteBefore: '車で約8分（日南市街・吾田エリアへ）',
+        transferMinutesBefore: 8,
       },
       {
         spotId: 'spot-stargazing-tour',
-        timeSlot: '21:00 - 22:15',
-        durationMinutes: 75,
-        activityNote: '星空ソムリエの解説とともに、リクライニングチェアで満天の星と天の川を眺める贅沢な静寂体験',
-        transferNoteBefore: '車で約10分（栄松ビーチ特設デッキへ）',
-        transferMinutesBefore: 10,
+        timeSlot: '20:15 - 21:15',
+        durationMinutes: 60,
+        activityNote: '晴れた夜は街明かりの少ない栄松ビーチで、潮風とともに満天の星と天の川を無料で観賞',
+        transferNoteBefore: '車で約15分（南郷・栄松ビーチへ）',
+        transferMinutesBefore: 15,
       },
     ],
   },
   {
     id: 'course-nature-activity-refresh',
-    title: 'エメラルドグリーンの海と苔の渓谷！アクティブ＆森林セラピー癒やし旅',
-    catchphrase: '透明度抜群のクリアSUPで海を満喫し、300種の苔が息づく渓谷でマイナスイオン深呼吸！',
-    description: '日南の豊かな自然を五感で体感するリフレッシュコース。午前は青い海をクリアSUPでクルーズ、午後はジャカランダの丘と原生林の猪八重渓谷で森林浴を楽しみます。',
+    title: 'エメラルドグリーンの海と苔の渓谷！シーカヤック＆森林セラピー癒やし旅',
+    catchphrase: '栄松ビーチの透明な海でシーカヤックを満喫し、300種の苔が息づく渓谷でマイナスイオン深呼吸！',
+    description: '夏季限定（7〜9月）で日南の豊かな自然を五感で体感するリフレッシュコース。午前は栄松ビーチでシーカヤック、午後は道の駅なんごうと猪八重渓谷で森林浴を楽しみます。',
     duration: 'full_day',
     durationLabel: '1日（約6.5時間）',
     estimatedTotalHours: '約 6.5 時間',
     recommendedTransport: 'レンタカー・車',
     totalDistanceKm: 64.5,
-    estimatedBudgetAdult: 5500,
-    tags: ['SUP・マリン', '森林セラピー', '大自然リフレッシュ', '南国スイーツ'],
-    startLocationName: '日南海岸エリア',
+    estimatedBudgetAdult: 5000,
+    tags: ['シーカヤック', '森林セラピー', '大自然リフレッシュ', '南国スイーツ'],
+    startLocationName: '日南海岸・南郷エリア',
+    containsMarineOrExposed: true,
     highlights: [
-      '透き通る日南の海を海上散歩する爽快クリアSUP体験（富土ビーチ）',
+      '透き通る栄松ビーチの海上を進む爽快シーカヤック体験（7〜9月 / ¥5,000）',
       '碧い海を見下ろす丘で名物完熟マンゴーソフト（道の駅なんごう）',
       '環境省認定の森林セラピー基地・清流と滝の苔トレッキング（猪八重渓谷）',
     ],
@@ -351,25 +429,25 @@ export const CURATED_PRESET_COURSES: ModelCourse[] = [
         spotId: 'spot-ocean-kayak',
         timeSlot: '09:30 - 11:30',
         durationMinutes: 120,
-        activityNote: 'ガイド付きのクリアSUP体験。海底の魚や珊瑚が透けて見えるエメラルドグリーンの海上をクルーズ！',
-        transferNoteBefore: '日南海岸ビーチベース集合',
+        activityNote: 'インストラクター付きのシーカヤック体験（¥5,000）。エメラルドグリーンの穏やかな海をクルーズ！',
+        transferNoteBefore: '日南海岸・栄松ビーチ集合',
         transferMinutesBefore: 15,
       },
       {
         spotId: 'spot-michi-nango',
-        timeSlot: '12:15 - 13:45',
+        timeSlot: '12:00 - 13:30',
         durationMinutes: 90,
-        activityNote: '南国パノラマ展望レストランで海鮮丼ランチ＆濃厚な日南産完熟マンゴーソフトクリームを堪能',
-        transferNoteBefore: '車で約30分（日南海岸を南へドライブ）',
-        transferMinutesBefore: 40,
+        activityNote: '南国パノラマ展望の道の駅なんごうで休憩＆濃厚な日南産完熟マンゴーソフトクリームを堪能',
+        transferNoteBefore: '車で約10分（南郷海岸沿いを南へ）',
+        transferMinutesBefore: 10,
       },
       {
         spotId: 'spot-inohae-valley',
-        timeSlot: '14:30 - 16:30',
+        timeSlot: '14:20 - 16:20',
         durationMinutes: 120,
         activityNote: '木漏れ日とマイナスイオンが降り注ぐ清流の苔散策。貴重な苔の絨毯と美しい滝に癒やされるトレッキング',
-        transferNoteBefore: '車で約35分（北郷の山あいの渓谷へ）',
-        transferMinutesBefore: 45,
+        transferNoteBefore: '車で約40分（北郷の山あいの渓谷へ）',
+        transferMinutesBefore: 40,
       },
     ],
   },
@@ -386,16 +464,17 @@ export const CURATED_PRESET_COURSES: ModelCourse[] = [
     estimatedBudgetAdult: 1000,
     tags: ['半日ショート', '絶景', 'パワースポット', '初心者向け'],
     startLocationName: '宮崎空港・日南海岸北側',
+    containsMarineOrExposed: true,
     highlights: [
-      '完全復刻のモアイ像と太平洋オーシャンビュー（サンメッセ日南）',
-      '波打ち際の洞窟神社と名物運玉投げ（鵜戸神宮）',
+      '完全復刻のモアイ像と太平洋オーシャンビュー（サンメッセ日南 / 大人¥1,000）',
+      '波打ち際の洞窟神社と名物運玉投げ（鵜戸神宮 / 参拝無料）',
     ],
     steps: [
       {
         spotId: 'spot-sunmesse',
         timeSlot: '10:00 - 11:45',
         durationMinutes: 105,
-        activityNote: 'モアイ像7体との記念写真や丘の上の絶景ブランコ。南国の風を感じながら園内を散策',
+        activityNote: 'モアイ像7体との記念写真や丘の上からの眺望。南国の風を感じながら園内を散策（個人入場 大人1,000円）',
         transferNoteBefore: '宮崎方面より国道220号南下',
         transferMinutesBefore: 42,
       },
@@ -403,8 +482,65 @@ export const CURATED_PRESET_COURSES: ModelCourse[] = [
         spotId: 'spot-udo-shrine',
         timeSlot: '12:00 - 13:30',
         durationMinutes: 90,
-        activityNote: '荒波の打ち寄せる岩窟の中へ。朱塗り本殿で参拝し、亀石の背中に運玉を投げ入れる運試し！',
+        activityNote: '荒波の打ち寄せる岩窟の中へ。朱塗り本殿で参拝し、亀石の背中に運玉を投げ入れる運試し！（参拝無料）',
         transferNoteBefore: '車で約10分',
+        transferMinutesBefore: 8,
+      },
+    ],
+  },
+  {
+    id: 'course-rainy-day-indoor',
+    title: '☔ 雨の日でも安心！小京都の街歩き・カツオグルメ＆美肌温泉コース',
+    catchphrase: '雨天・強風でも海や悪天候を避けて快適に楽しめる！屋内中心＆日帰り温泉の満喫ルート',
+    description: '雨や風の強い日でも安心して楽しめるよう、海のレジャーや崖沿いの観光を外し、屋内グルメ・城下町の資料館・日帰り温泉を中心に組み合わせた雨天対応プランです。',
+    duration: 'full_day',
+    durationLabel: '1日（約6時間）',
+    estimatedTotalHours: '約 6.0 時間',
+    recommendedTransport: 'レンタカー・車',
+    totalDistanceKm: 19.5,
+    estimatedBudgetAdult: 3750,
+    tags: ['雨の日おすすめ', '屋内中心', 'ご当地グルメ', '天然温泉'],
+    startLocationName: '飫肥・日南市街エリア',
+    isRainyAdapted: true,
+    containsMarineOrExposed: false,
+    weatherAdaptedNote: '雨・強風でも海・崖・野外レジャーを避け、屋内見学・室内ランチ・日帰り温泉で快適に楽しめる構成です',
+    highlights: [
+      '歴史資料館や屋敷内を巡る情緒ある城下町散歩（飫肥城下町 / あゆみちゃんマップ¥1,000）',
+      '雨を気にせず卓上七輪で味わう一本釣りカツオ炙り重（魚料理 びびんや / ¥1,700）',
+      '大正浪漫の赤レンガ展示館でカフェ＆休憩（油津赤レンガ館 ＆ 油津Yotten / 入館無料）',
+      '地下から湧く天然温泉とサウナでほっこり温まる（天然温泉 ひなたの宿 日南宮崎 / 大人¥1,050）',
+    ],
+    steps: [
+      {
+        spotId: 'spot-obi-castle',
+        timeSlot: '10:00 - 12:00',
+        durationMinutes: 120,
+        activityNote: '雨に濡れた石垣と杉木立が美しい飫肥へ。歴史資料館・豫章館など屋内見学スポットを中心に散策（あゆみちゃんマップ¥1,000）',
+        transferNoteBefore: '飫肥城下町周辺よりスタート',
+        transferMinutesBefore: 10,
+      },
+      {
+        spotId: 'spot-katsuo-aburi',
+        timeSlot: '12:20 - 13:35',
+        durationMinutes: 75,
+        activityNote: '名物「日南一本釣りカツオ炙り重」（¥1,700）を室内のお座敷でゆっくり堪能（月曜定休）',
+        transferNoteBefore: '車で約15分（油津エリアへ）',
+        transferMinutesBefore: 15,
+      },
+      {
+        spotId: 'spot-aburatsu-bar',
+        timeSlot: '13:45 - 14:45',
+        durationMinutes: 60,
+        activityNote: '大正時代築の油津赤レンガ館を見学し、屋内ギャラリーや油津商店街で雨宿りしながらお土産探し',
+        transferNoteBefore: '車で約3分（油津港すぐ）',
+        transferMinutesBefore: 3,
+      },
+      {
+        spotId: 'spot-hinata-no-yado',
+        timeSlot: '15:00 - 16:15',
+        durationMinutes: 75,
+        activityNote: '最後は「天然温泉 ひなたの宿 日南宮崎」（日帰り大人¥1,050）の湯船でゆったり疲れを癒やす贅沢締め',
+        transferNoteBefore: '車で約8分（日南市街へ）',
         transferMinutesBefore: 8,
       },
     ],
@@ -413,8 +549,11 @@ export const CURATED_PRESET_COURSES: ModelCourse[] = [
 
 export function getLocalizedCuratedCourses(lang: Language | string = 'ja'): ModelCourse[] {
   const curatedT = getAppViewT(lang).course.curatedCourses;
+  const fallbackEnT = APP_VIEWS_JA_EN.en.course.curatedCourses;
   return CURATED_PRESET_COURSES.map((course) => {
-    const ct = curatedT[course.id as keyof typeof curatedT];
+    const ct =
+      curatedT[course.id as keyof typeof curatedT] ||
+      (lang !== 'ja' ? fallbackEnT[course.id as keyof typeof fallbackEnT] : undefined);
     if (!ct) return course;
     return {
       ...course,
@@ -436,7 +575,77 @@ export function getLocalizedCuratedCourses(lang: Language | string = 'ja'): Mode
   });
 }
 
-// Dynamic Smart Model Course Generator
+export interface CourseSafetyEvaluation {
+  overallBadWeather: boolean;
+  hasRainyOutdoorConflict: boolean;
+  conflictedSpotNames: string[];
+  closedSpotNames: string[];
+}
+
+export function evaluateCourseWeatherSafety(
+  course: ModelCourse,
+  weatherBySpot: Record<string, SpotWeatherData>,
+  operatingStatusBySpot: Record<string, SpotOperatingStatus>,
+  weatherCondition: WeatherConditionChoice = 'auto',
+  lang: Language | string = 'ja',
+  spotsSource: NichinanSpot[] = nichinanSpotsData
+): CourseSafetyEvaluation {
+  const todayStr = getNichinanJstClock().dateStr;
+  const weatherList = Object.values(weatherBySpot);
+  const badCount = weatherList.filter((w) => isWeatherBadForOutdoor(w)).length;
+  const overallBadWeather =
+    weatherCondition === 'rainy'
+      ? true
+      : weatherCondition === 'sunny'
+      ? false
+      : weatherList.length > 0 && (badCount >= 2 || badCount / weatherList.length >= 0.4);
+
+  const conflictedSpotNames: string[] = [];
+  const closedSpotNames: string[] = [];
+
+  for (const step of course.steps) {
+    const rawSpot = spotsSource.find((s) => s.id === step.spotId);
+    const spotName = rawSpot
+      ? getLocalizedSpot(rawSpot, lang as Language).name
+      : step.spotId;
+
+    const status = operatingStatusBySpot[step.spotId];
+    const dateCheck = evaluateSpotDateAvailability(step.spotId, todayStr, lang);
+    if (
+      status &&
+      (status.code === 'closed_holiday' ||
+        status.code === 'closed_season' ||
+        status.code === 'closed_weather' ||
+        status.code === 'closed_manual')
+    ) {
+      closedSpotNames.push(`${spotName}（${status.badgeLabel}）`);
+    } else if (!dateCheck.isAvailable && dateCheck.badgeLabel) {
+      closedSpotNames.push(`${spotName}（${dateCheck.badgeLabel}）`);
+    }
+
+    const spotWeather = weatherBySpot[step.spotId];
+    const isSpotRainyOrWindy =
+      weatherCondition === 'rainy' ||
+      (weatherCondition === 'auto' &&
+        (isWeatherBadForOutdoor(spotWeather) || (overallBadWeather && !spotWeather)));
+
+    if (
+      isSpotRainyOrWindy &&
+      (MARINE_SPOT_IDS.has(step.spotId) || EXPOSED_OUTDOOR_IDS.has(step.spotId))
+    ) {
+      conflictedSpotNames.push(spotName);
+    }
+  }
+
+  return {
+    overallBadWeather,
+    hasRainyOutdoorConflict: conflictedSpotNames.length > 0,
+    conflictedSpotNames,
+    closedSpotNames,
+  };
+}
+
+// Dynamic Smart Model Course Generator (Weather, Holiday, & Season Aware)
 export function generateSmartCourse(params: {
   startLocationId: StartLocationId;
   gpsCoords?: { latitude: number; longitude: number };
@@ -445,10 +654,38 @@ export function generateSmartCourse(params: {
   preferences: TripPreference[];
   startTime?: string;
   lang?: Language | string;
+  weatherCondition?: WeatherConditionChoice;
+  weatherBySpot?: Record<string, SpotWeatherData>;
+  operatingStatusBySpot?: Record<string, SpotOperatingStatus>;
+  spots?: NichinanSpot[];
 }): ModelCourse {
-  const { startLocationId, gpsCoords, duration, transport, preferences, startTime = '09:30', lang = 'ja' } = params;
+  const {
+    startLocationId,
+    gpsCoords,
+    duration,
+    transport,
+    preferences,
+    startTime = '09:30',
+    lang = 'ja',
+    weatherCondition = 'auto',
+    weatherBySpot = {},
+    operatingStatusBySpot = {},
+    spots = nichinanSpotsData,
+  } = params;
   const presets = getLocalizedPresets(lang);
   const dyn = getAppViewT(lang).course.dynamic;
+  const todayJstStr = getNichinanJstClock().dateStr;
+
+  // Determine effective weather across Nichinan (auto detects live rain/wind/thunder)
+  const loadedWeather = Object.values(weatherBySpot);
+  const badWeatherCount = loadedWeather.filter((w) => isWeatherBadForOutdoor(w)).length;
+  const overallBadWeather =
+    weatherCondition === 'rainy'
+      ? true
+      : weatherCondition === 'sunny'
+      ? false
+      : loadedWeather.length > 0 &&
+        (badWeatherCount >= 2 || badWeatherCount / loadedWeather.length >= 0.4);
 
   // Determine actual starting point and base coordinates
   let startPreset = presets.find((p) => p.id === startLocationId) || presets[0];
@@ -461,10 +698,64 @@ export function generateSmartCourse(params: {
   }
 
   // Determine maximum stops based on duration
-  const maxStops = duration === 'half_day' ? 2 : duration === 'full_day' ? 4 : 5;
+  const maxStops = duration === 'half_day' ? 2 : duration === 'full_day' ? 4 : 4;
 
-  // Score spots based on preferences and start location proximity
-  const scoredSpots = nichinanSpotsData.map((spot) => {
+  // Filter eligible spots by operating status, seasonality, and live/selected weather
+  const isSpotEligible = (spot: NichinanSpot, strictOutdoorFilter: boolean): boolean => {
+    // South Nango hotel onsen is for overnight hotel guests only (use Hinata no Yado / Kitago instead)
+    if (spot.id === 'spot-nango-onsen') return false;
+
+    const op = operatingStatusBySpot[spot.id];
+    if (
+      op &&
+      (op.code === 'closed_holiday' ||
+        op.code === 'closed_season' ||
+        op.code === 'closed_weather' ||
+        op.code === 'closed_manual')
+    ) {
+      return false;
+    }
+
+    const dateAvail = evaluateSpotDateAvailability(spot.id, todayJstStr, lang);
+    if (!dateAvail.isAvailable) {
+      return false;
+    }
+
+    const spotWeather = weatherBySpot[spot.id];
+    const spotBadWeather =
+      weatherCondition === 'rainy' ||
+      (weatherCondition === 'auto' &&
+        (isWeatherBadForOutdoor(spotWeather) || (overallBadWeather && !spotWeather)));
+
+    // STRICT SAFETY: Never recommend marine / beach / stargazing / wet valley spots in rainy or windy conditions
+    if (
+      spotBadWeather &&
+      (MARINE_SPOT_IDS.has(spot.id) ||
+        spot.id === 'spot-stargazing-tour' ||
+        spot.id === 'spot-inohae-valley')
+    ) {
+      return false;
+    }
+
+    // In rainy mode, avoid exposed coastal/outdoor stops when enough indoor stops exist
+    if (strictOutdoorFilter && overallBadWeather && EXPOSED_OUTDOOR_IDS.has(spot.id)) {
+      return false;
+    }
+
+    return true;
+  };
+
+  let candidatePool = spots.filter((s) => isSpotEligible(s, true));
+  if (candidatePool.length < maxStops) {
+    // Relax only mildly-exposed town spots if needed, still NEVER adding marine/stargazing/valley in bad weather
+    candidatePool = spots.filter((s) => isSpotEligible(s, false));
+  }
+  if (candidatePool.length === 0) {
+    candidatePool = spots.filter((s) => RAIN_SAFE_INDOOR_IDS.has(s.id));
+  }
+
+  // Score spots based on preferences, weather suitability, and start location proximity
+  const scoredSpots = candidatePool.map((spot) => {
     let score = 0;
     const coords = SPOT_COORDINATES[spot.id] || { lat: startPreset.lat, lng: startPreset.lng };
     const distToStart = estimateRoadRoute(startPreset.lat, startPreset.lng, coords.lat, coords.lng).distanceKm;
@@ -472,17 +763,47 @@ export function generateSmartCourse(params: {
     // Proximity score: closer spots are favored initially
     score += Math.max(0, 45 - distToStart);
 
+    // Weather safety & comfort scoring
+    if (overallBadWeather && RAIN_SAFE_INDOOR_IDS.has(spot.id)) {
+      score += 65;
+    }
+
     // Preference matching
     if (preferences.includes('scenic') && spot.category === 'sightseeing') score += 35;
     if (preferences.includes('historic') && spot.category === 'historic') score += 35;
     if (preferences.includes('gourmet') && spot.category === 'gourmet') score += 35;
-    if (preferences.includes('night_stars') && (spot.category === 'onsen' || spot.id === 'spot-stargazing-tour' || spot.id === 'spot-aburatsu-bar')) score += 40;
+    if (
+      preferences.includes('night_stars') &&
+      (spot.category === 'onsen' ||
+        spot.id === 'spot-hinata-no-yado' ||
+        spot.id === 'spot-hotel-kitago' ||
+        spot.id === 'spot-aburatsu-bar' ||
+        (!overallBadWeather && spot.id === 'spot-stargazing-tour'))
+    ) {
+      score += 45;
+    }
     if (preferences.includes('activity') && spot.category === 'experience') score += 35;
-    if (preferences.includes('family') && (spot.id === 'spot-sunmesse' || spot.id === 'spot-udo-shrine' || spot.id === 'spot-michi-nango' || spot.id === 'spot-marine-viewer-nango')) score += 30;
+    if (
+      preferences.includes('family') &&
+      (spot.id === 'spot-sunmesse' ||
+        spot.id === 'spot-udo-shrine' ||
+        spot.id === 'spot-michi-nango' ||
+        spot.id === 'spot-marine-viewer-nango' ||
+        spot.id === 'spot-minami-strawberry' ||
+        spot.id === 'spot-obi-castle')
+    ) {
+      score += 30;
+    }
 
     // Time-of-day suitability for duration
-    if (duration === 'night_stay' && spot.timeSuitability.includes('night')) score += 30;
-    if (duration === 'half_day' && (spot.id === 'spot-sunmesse' || spot.id === 'spot-udo-shrine')) score += 20;
+    if (duration === 'night_stay' && spot.timeSuitability.includes('night')) score += 35;
+    if (
+      !overallBadWeather &&
+      duration === 'half_day' &&
+      (spot.id === 'spot-sunmesse' || spot.id === 'spot-udo-shrine')
+    ) {
+      score += 20;
+    }
 
     return { spot, score, coords, distToStart };
   });
@@ -496,7 +817,6 @@ export function generateSmartCourse(params: {
 
   for (const item of scoredSpots) {
     if (selectedSpots.length >= maxStops) break;
-    // Don't duplicate categories unless needed
     if (!selectedCategories.has(item.spot.category) || selectedSpots.length >= 3) {
       selectedSpots.push(item.spot);
       selectedCategories.add(item.spot.category);
@@ -538,7 +858,8 @@ export function generateSmartCourse(params: {
   }
 
   // Calculate timelines and step details using realistic road distance & travel time
-  const [startHour, startMin] = startTime.split(':').map(Number);
+  const effectiveStartTime = duration === 'night_stay' ? '16:30' : startTime;
+  const [startHour, startMin] = effectiveStartTime.split(':').map(Number);
   let currentClockMinutes = (startHour || 9) * 60 + (startMin || 30);
   let totalDistance = 0;
   let totalElapsedMinutes = 0;
@@ -557,7 +878,6 @@ export function generateSmartCourse(params: {
     const stepDist = route.distanceKm;
     totalDistance += stepDist;
 
-    // Transfer time based on transport mode
     const transferMins =
       transport === 'car'
         ? route.carMinutes
@@ -580,19 +900,25 @@ export function generateSmartCourse(params: {
     const timeSlot = `${formatTime(startH, startM)} - ${formatTime(endH, endM)}`;
     currentClockMinutes = endClockMins;
 
-    // Add budget
-    totalBudget += (spot.reservationPriceAdult || 0);
+    // Exact official adult admission/experience budget calculation (no artificial inflation)
+    totalBudget += getCourseSpotAdultCost(rawSpot);
 
     const transferNote =
       i === 0
         ? fmt(dyn.transferFirst, { start: startDisplayName, mode: modeLabel, mins: transferMins, dist: stepDist })
         : fmt(dyn.transferNext, { mode: modeLabel, mins: transferMins, dist: stepDist });
 
+    const activityPrefix = overallBadWeather && RAIN_SAFE_INDOOR_IDS.has(spot.id)
+      ? lang === 'ja'
+        ? '【雨天安心・屋内/温泉】'
+        : '[Rain-safe Indoor] '
+      : '';
+
     steps.push({
       spotId: spot.id,
       timeSlot,
       durationMinutes: durationMins,
-      activityNote: spot.daytimeHighlight || spot.description.slice(0, 60) + '...',
+      activityNote: `${activityPrefix}${spot.daytimeHighlight || spot.description.slice(0, 60)}`,
       transferNoteBefore: transferNote,
       transferMinutesBefore: transferMins,
     });
@@ -601,7 +927,6 @@ export function generateSmartCourse(params: {
     prevLng = spotCoords.lng;
   }
 
-  // Create catchy dynamic title
   const prefNames = preferences.map((p) => dyn.prefNames[p]);
   const durationName = dyn.durationNames[duration];
   const transportName = dyn.transportNames[transport];
@@ -623,7 +948,7 @@ export function generateSmartCourse(params: {
 
   return {
     id: `custom-course-${Date.now()}`,
-    title,
+    title: overallBadWeather ? (lang === 'ja' ? `☔ 雨天対応｜${title}` : `☔ Rain-Safe | ${title}`) : title,
     catchphrase,
     description: fmt(dyn.descTemplate, { start: startDisplayName, transport: transportName }),
     duration,
@@ -632,9 +957,24 @@ export function generateSmartCourse(params: {
     recommendedTransport:
       transport === 'car' ? dyn.recTransportCar : transport === 'bus' ? dyn.recTransportBus : dyn.recTransportBike,
     totalDistanceKm: Math.round(totalDistance * 10) / 10,
-    estimatedBudgetAdult: totalBudget > 0 ? totalBudget : 1500,
-    tags: [startDisplayName, durationName, transportName, ...prefNames],
+    estimatedBudgetAdult: totalBudget,
+    tags: [
+      ...(overallBadWeather ? [lang === 'ja' ? '☔ 雨天・屋内優先' : '☔ Rain-Safe'] : []),
+      startDisplayName,
+      durationName,
+      transportName,
+      ...prefNames,
+    ],
     startLocationName: startDisplayName,
+    isRainyAdapted: overallBadWeather,
+    containsMarineOrExposed: orderedSpots.some(
+      (s) => MARINE_SPOT_IDS.has(s.id) || EXPOSED_OUTDOOR_IDS.has(s.id)
+    ),
+    weatherAdaptedNote: overallBadWeather
+      ? lang === 'ja'
+        ? '雨・強風の天候に配慮し、海・マリン体験・星空・渓谷などの屋外スポットを除外して、屋内施設・グルメ・日帰り温泉を中心に構成しました。'
+        : 'Weather-adapted: Marine, beach, stargazing, and exposed outdoor spots were excluded in favor of indoor, gourmet, and hot spring facilities.'
+      : undefined,
     steps,
     highlights: orderedSpots.map((s) => {
       const loc = getLocalizedSpot(s, lang as Language);

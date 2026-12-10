@@ -100,6 +100,23 @@ export default function App() {
     setAssignedSpotId(storageService.getStaffAssignedSpotId());
   }, []);
 
+  const syncWithServer = useCallback(async () => {
+    if (staffToken) {
+      const res = await storageService.fetchStaffReservationsFromServer(staffToken);
+      if (res.unauthorized) {
+        setStaffToken(null);
+        setCurrentView((prev) => (prev === 'admin' ? 'home' : prev));
+        return;
+      }
+      if (res.ok) {
+        setReservations(res.reservations);
+      }
+    } else if (storageService.getMyReservationIds().length > 0) {
+      await storageService.syncMyReservationsFromServer();
+    }
+    reloadData();
+  }, [staffToken, reloadData]);
+
   useEffect(() => {
     const handleUpdate = () => {
       reloadData();
@@ -113,6 +130,44 @@ export default function App() {
       window.removeEventListener('storage', handleUpdate);
     };
   }, [reloadData]);
+
+  // Trigger server sync on view / auth changes and window focus
+  useEffect(() => {
+    void syncWithServer();
+
+    const handleFocus = () => {
+      void syncWithServer();
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void syncWithServer();
+      }
+    };
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [syncWithServer, currentView]);
+
+  // Real-time SSE stream for cross-device reservation updates
+  useEffect(() => {
+    if (typeof EventSource === 'undefined') {
+      return;
+    }
+    const es = new EventSource('/api/reservations/stream');
+    const onChanged = () => {
+      void syncWithServer();
+    };
+    es.addEventListener('reservations_changed', onChanged);
+
+    return () => {
+      es.removeEventListener('reservations_changed', onChanged);
+      es.close();
+    };
+  }, [syncWithServer]);
 
   // Ensure Admin view always opens at the very top of the page
   useEffect(() => {
@@ -227,7 +282,9 @@ export default function App() {
             reservations={myReservations}
             onBack={() => setCurrentView('home')}
             onBookMore={() => handleGoToBooking()}
-            onRefresh={reloadData}
+            onRefresh={() => {
+              void syncWithServer();
+            }}
             currentLanguage={currentLanguage}
           />
         )}
@@ -246,7 +303,9 @@ export default function App() {
               setStaffToken(null);
               setCurrentView('home');
             }}
-            onRefresh={reloadData}
+            onRefresh={() => {
+              void syncWithServer();
+            }}
             currentLanguage={currentLanguage}
           />
         )}
@@ -300,9 +359,12 @@ export default function App() {
       <AdminLoginModal
         isOpen={isAdminLoginOpen}
         onClose={() => setIsAdminLoginOpen(false)}
-        onSuccess={(token) => {
+        spots={spots}
+        onSuccess={(token, loggedInSpotId) => {
           setIsAdminLoginOpen(false);
           setStaffToken(token);
+          storageService.setStaffAssignedSpotId(loggedInSpotId);
+          setAssignedSpotId(loggedInSpotId);
           setCurrentView('admin');
           window.scrollTo(0, 0);
         }}
@@ -314,10 +376,11 @@ export default function App() {
         isOpen={isQrScannerOpen}
         onClose={() => setIsQrScannerOpen(false)}
         onScanSuccess={() => {
-          reloadData();
+          void syncWithServer();
         }}
         reservations={reservations}
         spots={spots}
+        staffToken={staffToken}
         assignedSpotId={assignedSpotId}
         currentLanguage={currentLanguage}
       />

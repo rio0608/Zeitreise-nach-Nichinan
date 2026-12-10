@@ -73,11 +73,8 @@ const SPOT_SCHEDULES: Record<string, SpotOperatingSchedule> = {
   },
   'spot-aburatsu-bar': {
     sensitivity: 'indoor',
-    windows: [
-      { startMin: m(11, 30), endMin: m(15, 0) },
-      { startMin: m(17, 30), endMin: m(23, 0) },
-    ],
-    getHoursDisplay: () => '11:30 - 15:00 / 17:30 - 23:00',
+    windows: [{ startMin: m(9, 0), endMin: m(22, 0) }],
+    getHoursDisplay: () => '09:00 - 17:00（周辺店舗 ~22:00）',
   },
   'spot-nango-onsen': {
     sensitivity: 'onsen',
@@ -87,11 +84,8 @@ const SPOT_SCHEDULES: Record<string, SpotOperatingSchedule> = {
   'spot-katsuo-aburi': {
     sensitivity: 'indoor',
     closedWeekdays: [1], // Closed on Mondays
-    windows: [
-      { startMin: m(11, 0), endMin: m(14, 30) },
-      { startMin: m(17, 0), endMin: m(21, 0) },
-    ],
-    getHoursDisplay: () => '11:00 - 14:30 / 17:00 - 21:00',
+    windows: [{ startMin: m(11, 0), endMin: m(15, 0) }],
+    getHoursDisplay: () => '11:00 - 15:00（L.O. 14:30）',
   },
   'spot-stargazing-tour': {
     sensitivity: 'stargazing',
@@ -152,6 +146,14 @@ const SPOT_SCHEDULES: Record<string, SpotOperatingSchedule> = {
     closedWeekdays: [3], // Closed on Wednesdays
     windows: [{ startMin: m(9, 0), endMin: m(15, 45) }],
     getHoursDisplay: () => '09:00 - 15:45',
+  },
+  'spot-hinata-no-yado': {
+    sensitivity: 'onsen',
+    windows: [
+      { startMin: m(6, 0), endMin: m(9, 0) },
+      { startMin: m(12, 0), endMin: m(22, 0) },
+    ],
+    getHoursDisplay: () => '06:00 - 09:00 / 12:00 - 22:00',
   },
 };
 

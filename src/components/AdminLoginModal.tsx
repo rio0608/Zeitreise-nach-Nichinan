@@ -1,12 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldCheck, Lock, X, KeyRound, Settings2 } from 'lucide-react';
-import { Language } from '../i18n/translations';
+import { ShieldCheck, Lock, X, KeyRound, Settings2, Store } from 'lucide-react';
+import { Language, getLocalizedSpot } from '../i18n/translations';
 import { getAppViewT } from '../i18n/appViewTranslations';
+import { NichinanSpot } from '../types';
+import { nichinanSpotsData } from '../data/initialData';
+import { storageService } from '../services/storageService';
 
 interface AdminLoginModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: (token: string) => void;
+  onSuccess: (token: string, assignedSpotId: string | null) => void;
+  spots?: NichinanSpot[];
   currentLanguage?: Language;
 }
 
@@ -14,9 +18,11 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
+  spots = nichinanSpotsData,
   currentLanguage = 'ja',
 }) => {
   const [isConfigured, setIsConfigured] = useState<boolean | null>(null);
+  const [selectedSpotId, setSelectedSpotId] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [confirmPassword, setConfirmPassword] = useState<string>('');
   const [error, setError] = useState<string>('');
@@ -35,6 +41,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
     setError('');
     setPassword('');
     setConfirmPassword('');
+    setSelectedSpotId(storageService.getStaffAssignedSpotId() || '');
     setIsConfigured(null);
 
     fetch('/api/admin/status')
@@ -66,13 +73,18 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
 
     setIsSubmitting(true);
     setError('');
+    const targetSpotId = selectedSpotId.trim() || null;
     try {
       const res = await fetch('/api/admin/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ password, spotId: targetSpotId }),
       });
-      const data = (await res.json()) as { token?: string; error?: string };
+      const data = (await res.json()) as {
+        token?: string;
+        spotId?: string | null;
+        error?: string;
+      };
       if (!res.ok || !data.token) {
         if (res.status === 409) {
           setIsConfigured(false);
@@ -81,7 +93,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
         return;
       }
       setPassword('');
-      onSuccess(data.token);
+      onSuccess(data.token, data.spotId ?? targetSpotId);
     } catch {
       setError(a.loginErrNetwork);
     } finally {
@@ -118,7 +130,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
       }
       setPassword('');
       setConfirmPassword('');
-      onSuccess(data.token);
+      onSuccess(data.token, null);
     } catch {
       setError(a.loginErrNetwork);
     } finally {
@@ -157,6 +169,40 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
             </div>
 
             <form onSubmit={handleLogin} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1">
+                  <Store className="w-3.5 h-3.5 text-sky-600" />
+                  <span>
+                    {currentLanguage === 'ja'
+                      ? '観光スポット（登録済みの場合）'
+                      : 'Tourist Spot (Optional)'}
+                  </span>
+                </label>
+                <select
+                  id="select-admin-login-spot"
+                  value={selectedSpotId}
+                  onChange={(e) => {
+                    setSelectedSpotId(e.target.value);
+                    setError('');
+                  }}
+                  className="w-full px-3 py-2.5 rounded-2xl border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                >
+                  <option value="">
+                    {currentLanguage === 'ja'
+                      ? '指定なし（共通管理・あとからスポット登録）'
+                      : 'None (Select spot after login)'}
+                  </option>
+                  {spots.map((spot) => {
+                    const loc = getLocalizedSpot(spot, currentLanguage);
+                    return (
+                      <option key={spot.id} value={spot.id}>
+                        {spot.imageEmoji} {loc.name}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1">
                   <Lock className="w-3.5 h-3.5 text-slate-400" />

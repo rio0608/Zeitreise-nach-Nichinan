@@ -269,7 +269,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return () => clearInterval(timer);
   }, [loadOperatingStatuses]);
 
-  // Congestion mapping for all spots with real-time location & seed
+  // Congestion mapping for all spots with real-time location, seed & operating status
   const congestionMap = useMemo(() => {
     const map = new Map<string, LiveCongestionInfo>();
     spots.forEach((spot) => {
@@ -281,25 +281,28 @@ export const HomeView: React.FC<HomeViewProps> = ({
             : null,
           refreshSeed: congestionRefreshVersion,
           lang: currentLanguage,
+          operatingStatus: operatingStatusMap.get(spot.id),
         })
       );
     });
     return map;
-  }, [spots, congestionRefreshVersion, userLocation, currentLanguage]);
+  }, [spots, congestionRefreshVersion, userLocation, currentLanguage, operatingStatusMap]);
 
-  // Congestion & operating summary counts
+  // Congestion & operating summary counts (only open spots are counted in congestion levels)
   const congestionCounts = useMemo(() => {
     let smooth = 0;
     let moderate = 0;
     let busy = 0;
     spots.forEach((s) => {
+      const op = operatingStatusMap.get(s.id);
+      if (op && !op.isOpen) return;
       const cong = congestionMap.get(s.id);
       if (cong?.level === 'smooth') smooth++;
       else if (cong?.level === 'moderate') moderate++;
       else if (cong?.level === 'busy') busy++;
     });
     return { smooth, moderate, busy };
-  }, [spots, congestionMap]);
+  }, [spots, congestionMap, operatingStatusMap]);
 
   const operatingCounts = useMemo(() => {
     let open = 0;
@@ -350,8 +353,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
         }
       }
 
-      // Live Congestion Filter
+      // Live Congestion Filter (exclude closed spots since they are not open)
       if (congestionFilter !== 'all') {
+        const op = operatingStatusMap.get(spot.id);
+        if (op && !op.isOpen) {
+          return false;
+        }
         const cong = congestionMap.get(spot.id);
         if (cong?.level !== congestionFilter) {
           return false;
@@ -566,8 +573,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       )}
                     </div>
                     <p className="text-xs font-extrabold text-amber-700 mt-1">
-                      ¥{spot.reservationPriceAdult?.toLocaleString()}〜{' '}
-                      <span className="text-[10px] font-normal text-slate-500">{t.adultUnit}</span>
+                      ¥{spot.reservationPriceAdult?.toLocaleString()}{' '}
+                      <span className="text-[10px] font-normal text-slate-500">
+                        {spot.reservationType === 'group_only'
+                          ? currentLanguage === 'ja'
+                            ? '（団体15名〜 / 通常¥1,000）'
+                            : '(Group 15+ / Reg ¥1,000)'
+                          : t.adultUnit}
+                      </span>
                     </p>
                   </div>
                 </div>

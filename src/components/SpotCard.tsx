@@ -148,7 +148,7 @@ export const SpotCard: React.FC<SpotCardProps> = ({
     }
   };
 
-  // Use provided live congestion or compute real-time default with user location
+  // Use provided live congestion or compute real-time default with user location and operating status
   const congestion =
     liveCongestion ||
     calculateLiveCongestion(spot.id, {
@@ -156,6 +156,7 @@ export const SpotCard: React.FC<SpotCardProps> = ({
         ? { latitude: userLocation.latitude, longitude: userLocation.longitude }
         : null,
       lang: currentLanguage,
+      operatingStatus: resolvedOperatingStatus ?? undefined,
     });
 
   // Compute distance from user location
@@ -166,27 +167,32 @@ export const SpotCard: React.FC<SpotCardProps> = ({
     ? `https://www.google.com/maps/dir/?api=1&origin=${userLocation.latitude},${userLocation.longitude}&destination=${encodeURIComponent(spot.googleMapQuery)}&travelmode=driving`
     : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(spot.googleMapQuery)}&travelmode=driving`;
 
+  const isSpotClosed = Boolean(resolvedOperatingStatus && !resolvedOperatingStatus.isOpen);
+
   // Localized congestion status text
-  const localizedStatusText =
-    congestion.level === 'smooth'
-      ? t.statusSmooth
-      : congestion.level === 'moderate'
-      ? t.statusModerate
-      : t.statusBusy;
+  const localizedStatusText = isSpotClosed
+    ? resolvedOperatingStatus!.badgeLabel
+    : congestion.level === 'smooth'
+    ? t.statusSmooth
+    : congestion.level === 'moderate'
+    ? t.statusModerate
+    : t.statusBusy;
 
-  const congestionStatusColor =
-    congestion.level === 'smooth'
-      ? 'text-emerald-700'
-      : congestion.level === 'moderate'
-      ? 'text-amber-700'
-      : 'text-rose-700';
+  const congestionStatusColor = isSpotClosed
+    ? 'text-slate-600'
+    : congestion.level === 'smooth'
+    ? 'text-emerald-700'
+    : congestion.level === 'moderate'
+    ? 'text-amber-700'
+    : 'text-rose-700';
 
-  const congestionOverlayClass =
-    congestion.level === 'smooth'
-      ? 'bg-emerald-600/90 text-white border-emerald-400/40'
-      : congestion.level === 'moderate'
-      ? 'bg-amber-600/90 text-white border-amber-400/40'
-      : 'bg-rose-600/90 text-white border-rose-400/40';
+  const congestionOverlayClass = isSpotClosed
+    ? 'bg-slate-700/90 text-white border-slate-400/40'
+    : congestion.level === 'smooth'
+    ? 'bg-emerald-600/90 text-white border-emerald-400/40'
+    : congestion.level === 'moderate'
+    ? 'bg-amber-600/90 text-white border-amber-400/40'
+    : 'bg-rose-600/90 text-white border-rose-400/40';
 
   return (
     <div

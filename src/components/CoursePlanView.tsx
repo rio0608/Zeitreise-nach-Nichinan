@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   NichinanSpot,
   ModelCourse,
@@ -7,6 +7,7 @@ import {
   TripDuration,
   TripPreference,
   TimeTheme,
+  SpotOperatingStatus,
 } from '../types';
 import {
   getLocalizedPresets,
@@ -14,7 +15,11 @@ import {
   generateSmartCourse,
   generateGoogleMapsRouteUrl,
   findNearestPreset,
+  evaluateCourseWeatherSafety,
+  WeatherConditionChoice,
 } from '../services/coursePlannerService';
+import { fetchSpotWeather, SpotWeatherData } from '../services/weatherService';
+import { evaluateSpotOperatingStatus } from '../services/operatingStatusService';
 import {
   MapPin,
   Navigation,
@@ -27,18 +32,17 @@ import {
   CalendarCheck,
   ExternalLink,
   ChevronRight,
-  Share2,
   Copy,
   Check,
-  RefreshCw,
   Sun,
-  Sunset,
-  Moon,
+  CloudRain,
+  Umbrella,
+  AlertTriangle,
   ChevronLeft,
   Info,
 } from 'lucide-react';
 
-import { Language, UI_TRANSLATIONS, getLocalizedSpot } from '../i18n/translations';
+import { Language, getLocalizedSpot } from '../i18n/translations';
 import { getAppViewT, fmt } from '../i18n/appViewTranslations';
 import { SpotWeatherWidget } from './SpotWeatherWidget';
 
@@ -55,12 +59,10 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
   spots,
   onBack,
   onGoToBooking,
-  onSelectSpotDetail,
   currentLanguage = 'ja',
   currentTheme = 'day',
 }) => {
   const isNight = currentTheme === 'night';
-  const uiT = UI_TRANSLATIONS[currentLanguage] || UI_TRANSLATIONS.ja;
   const av = getAppViewT(currentLanguage);
   const localizedPresets = getLocalizedPresets(currentLanguage);
   const localizedCuratedCourses = getLocalizedCuratedCourses(currentLanguage);
@@ -78,6 +80,14 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
   const [duration, setDuration] = useState<TripDuration>('full_day');
   const [transport, setTransport] = useState<TransportMode>('car');
   const [preferences, setPreferences] = useState<TripPreference[]>(['scenic', 'gourmet']);
+  const [weatherCondition, setWeatherCondition] = useState<WeatherConditionChoice>('auto');
+
+  // Live weather & operating status state across spots
+  const [weatherBySpot, setWeatherBySpot] = useState<Record<string, SpotWeatherData>>({});
+  const [operatingStatusBySpot, setOperatingStatusBySpot] = useState<
+    Record<string, SpotOperatingStatus>
+  >({});
+  const hasManualCourseSelectRef = useRef<boolean>(false);
 
   // Track which preset or custom config is active so switching language translates live
   const [selectedCuratedId, setSelectedCuratedId] = useState<string>(
@@ -89,20 +99,118 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
     duration: TripDuration;
     transport: TransportMode;
     preferences: TripPreference[];
+    weatherCondition: WeatherConditionChoice;
   } | null>(null);
 
-  const activeCourse: ModelCourse = selectedCuratedId
-    ? localizedCuratedCourses.find((c) => c.id === selectedCuratedId) || localizedCuratedCourses[0]
-    : generateSmartCourse({
-        ...(generatedParams || {
-          startLocationId,
-          gpsCoords: startLocationId === 'current_gps' && gpsCoords ? gpsCoords : undefined,
-          duration,
-          transport,
-          preferences,
-        }),
-        lang: currentLanguage,
-      });
+  // Fetch live weather & compute operating status for all spots
+  useEffect(() => {
+    let cancelled = false;
+    const loadConditions = async () => {
+      const entries = await Promise.all(
+        spots.map(async (sp) => {
+          const w = await fetchSpotWeather(sp.id, currentLanguage);
+          const op = evaluateSpotOperatingStatus(sp.id, w, currentLanguage);
+          return { id: sp.id, w, op };
+        })
+      );
+      if (cancelled) return;
+      const wMap: Record<string, SpotWeatherData> = {};
+      const opMap: Record<string, SpotOperatingStatus> = {};
+      for (const item of entries) {
+        wMap[item.id] = item.w;
+        opMap[item.id] = item.op;
+      }
+      setWeatherBySpot(wMap);
+      setOperatingStatusBySpot(opMap);
+
+      // If live weather in Nichinan is rainy/stormy and user hasn't picked a course yet, auto-prioritize rainy indoor course
+      if (!hasManualCourseSelectRef.current) {
+        const classicCourse = localizedCuratedCourses[0];
+        if (classicCourse) {
+          const safety = evaluateCourseWeatherSafety(
+            classicCourse,
+            wMap,
+            opMap,
+            'auto',
+            currentLanguage,
+            spots
+          );
+          if (safety.overallBadWeather) {
+            setSelectedCuratedId('course-rainy-day-indoor');
+          }
+        }
+      }
+    };
+
+    void loadConditions();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentLanguage, spots]);
+
+  const activeCourse: ModelCourse = useMemo(() => {
+    if (selectedCuratedId) {
+      return (
+        localizedCuratedCourses.find((c) => c.id === selectedCuratedId) || localizedCuratedCourses[0]
+      );
+    }
+    return generateSmartCourse({
+      ...(generatedParams || {
+        startLocationId,
+        gpsCoords: startLocationId === 'current_gps' && gpsCoords ? gpsCoords : undefined,
+        duration,
+        transport,
+        preferences,
+        weatherCondition,
+      }),
+      lang: currentLanguage,
+      weatherBySpot,
+      operatingStatusBySpot,
+      spots,
+    });
+  }, [
+    selectedCuratedId,
+    localizedCuratedCourses,
+    generatedParams,
+    startLocationId,
+    gpsCoords,
+    duration,
+    transport,
+    preferences,
+    weatherCondition,
+    currentLanguage,
+    weatherBySpot,
+    operatingStatusBySpot,
+    spots,
+  ]);
+
+  const activeSafety = useMemo(
+    () =>
+      evaluateCourseWeatherSafety(
+        activeCourse,
+        weatherBySpot,
+        operatingStatusBySpot,
+        generatedParams?.weatherCondition ?? weatherCondition,
+        currentLanguage,
+        spots
+      ),
+    [
+      activeCourse,
+      weatherBySpot,
+      operatingStatusBySpot,
+      generatedParams?.weatherCondition,
+      weatherCondition,
+      currentLanguage,
+      spots,
+    ]
+  );
+
+  // Representative weather pill for quick status indicator
+  const sampleCoastWeather =
+    weatherBySpot['spot-sunmesse'] ||
+    weatherBySpot['spot-udo-shrine'] ||
+    Object.values(weatherBySpot)[0];
 
   // Copy notification state
   const [isCopied, setIsCopied] = useState<boolean>(false);
@@ -151,12 +259,14 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
         setGpsNotice({ kind: 'found', presetId: preset.id, distanceKm });
         setIsGettingGps(false);
 
+        hasManualCourseSelectRef.current = true;
         setGeneratedParams({
           startLocationId: 'current_gps',
           gpsCoords: coords,
           duration,
           transport,
           preferences,
+          weatherCondition,
         });
         setSelectedCuratedId('');
       },
@@ -173,13 +283,19 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
   };
 
   // Generate Smart Course Button Handler
-  const handleGenerateCourse = () => {
+  const handleGenerateCourse = (overrideWeather?: WeatherConditionChoice) => {
+    hasManualCourseSelectRef.current = true;
+    const effectiveWeather = overrideWeather ?? weatherCondition;
+    if (overrideWeather) {
+      setWeatherCondition(overrideWeather);
+    }
     setGeneratedParams({
       startLocationId,
       gpsCoords: startLocationId === 'current_gps' && gpsCoords ? gpsCoords : undefined,
       duration,
       transport,
       preferences,
+      weatherCondition: effectiveWeather,
     });
     setSelectedCuratedId('');
 
@@ -189,8 +305,16 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
     }, 100);
   };
 
+  const handleSelectWeatherCondition = (nextWeather: WeatherConditionChoice) => {
+    setWeatherCondition(nextWeather);
+    setGeneratedParams((prev) =>
+      prev ? { ...prev, weatherCondition: nextWeather } : prev
+    );
+  };
+
   // Select Curated Preset
   const handleSelectCuratedPreset = (course: ModelCourse) => {
+    hasManualCourseSelectRef.current = true;
     setSelectedCuratedId(course.id);
     setGeneratedParams(null);
   };
@@ -461,11 +585,79 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
           </div>
         </div>
 
+        {/* 4. WEATHER CONDITION CONSIDERATION */}
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+              <span className="w-5 h-5 rounded-full bg-sky-100 text-sky-800 text-[11px] font-black flex items-center justify-center">
+                5
+              </span>
+              <span>
+                {currentLanguage === 'ja'
+                  ? '当日の天気・天候への配慮（雨天時は海・屋外スポットを自動除外）'
+                  : 'Weather Consideration (Auto-excludes marine & exposed outdoor spots on rainy days)'}
+              </span>
+            </label>
+            {sampleCoastWeather && (
+              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200">
+                {currentLanguage === 'ja'
+                  ? `現在の日南海岸：${sampleCoastWeather.weatherText}・${Math.round(sampleCoastWeather.temperature)}℃（降水確率 ${sampleCoastWeather.precipitationProb}%）`
+                  : `Live Coast: ${sampleCoastWeather.weatherText} · ${Math.round(sampleCoastWeather.temperature)}°C (${sampleCoastWeather.precipitationProb}% precip.)`}
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={() => handleSelectWeatherCondition('auto')}
+              className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                weatherCondition === 'auto'
+                  ? 'border-sky-500 bg-sky-50 text-sky-900 ring-2 ring-sky-500/20 shadow-xs'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <Compass className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+              <span>
+                {currentLanguage === 'ja'
+                  ? `自動 (${activeSafety.overallBadWeather ? '雨・荒天判定' : '晴・曇判定'})`
+                  : `Auto (${activeSafety.overallBadWeather ? 'Rainy' : 'Clear'})`}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSelectWeatherCondition('sunny')}
+              className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                weatherCondition === 'sunny'
+                  ? 'border-amber-500 bg-amber-50 text-amber-950 ring-2 ring-amber-500/20 shadow-xs'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <Sun className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+              <span>{currentLanguage === 'ja' ? '晴れ（絶景・海OK）' : 'Sunny / Clear'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSelectWeatherCondition('rainy')}
+              className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                weatherCondition === 'rainy'
+                  ? 'border-indigo-500 bg-indigo-50 text-indigo-950 ring-2 ring-indigo-500/20 shadow-xs'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <CloudRain className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+              <span>{currentLanguage === 'ja' ? '雨・強風（屋内・温泉優先）' : 'Rainy / Indoor Only'}</span>
+            </button>
+          </div>
+        </div>
+
         {/* Generate Action Button */}
         <div className="pt-2">
           <button
             type="button"
-            onClick={handleGenerateCourse}
+            onClick={() => handleGenerateCourse()}
             className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-sky-600 via-teal-600 to-amber-500 hover:from-sky-700 hover:to-amber-600 text-white font-extrabold text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 group cursor-pointer"
           >
             <Sparkles className="w-4 h-4 text-amber-200 animate-pulse" />
@@ -494,7 +686,7 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {localizedCuratedCourses.map((course) => {
             const isSelected = selectedCuratedId === course.id;
             return (
@@ -502,18 +694,28 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
                 key={course.id}
                 type="button"
                 onClick={() => handleSelectCuratedPreset(course)}
-                className={`p-4 rounded-2xl border text-left flex flex-col justify-between transition-all ${
+                className={`p-4 rounded-2xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
                   isSelected
-                    ? 'border-amber-400 bg-amber-50/50 shadow-md ring-2 ring-amber-400/40'
+                    ? course.isRainyAdapted
+                      ? 'border-indigo-500 bg-indigo-50/60 shadow-md ring-2 ring-indigo-500/30'
+                      : 'border-amber-400 bg-amber-50/50 shadow-md ring-2 ring-amber-400/40'
                     : 'border-slate-200 bg-white hover:border-slate-300 shadow-xs'
                 }`}
               >
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-1 text-xs font-bold">
-                    <span className="text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded-md">
+                    <span
+                      className={`px-2 py-0.5 rounded-md ${
+                        course.isRainyAdapted
+                          ? 'text-indigo-900 bg-indigo-100'
+                          : 'text-amber-800 bg-amber-100/80'
+                      }`}
+                    >
                       {course.durationLabel}
                     </span>
-                    <span className="text-slate-500 font-medium">{course.estimatedTotalHours}</span>
+                    <span className="text-slate-500 font-medium">
+                      {course.estimatedTotalHours} · ¥{course.estimatedBudgetAdult.toLocaleString()}
+                    </span>
                   </div>
                   <h3 className="text-xs sm:text-sm font-bold text-slate-900 leading-snug line-clamp-2">
                     {course.title}
@@ -590,6 +792,73 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
             {activeCourse.catchphrase}
           </p>
 
+          {/* Rain-Safe Course Confirmation Banner */}
+          {activeCourse.isRainyAdapted && activeCourse.weatherAdaptedNote && (
+            <div className="p-3.5 rounded-2xl bg-indigo-50/90 border border-indigo-200 flex items-start gap-2.5 text-xs text-indigo-950">
+              <Umbrella className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-extrabold">
+                  {currentLanguage === 'ja' ? '☔ 雨天・強風対応ルート' : '☔ Weather-Adapted Indoor Route'}
+                </p>
+                <p className="text-indigo-800 mt-0.5 leading-relaxed">{activeCourse.weatherAdaptedNote}</p>
+              </div>
+            </div>
+          )}
+
+          {/* Weather Conflict Alert (when rainy weather detects marine/outdoor stops in current course) */}
+          {activeSafety.hasRainyOutdoorConflict && (
+            <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="flex items-start gap-2.5 text-rose-950">
+                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-extrabold">
+                    {currentLanguage === 'ja'
+                      ? '☔ 雨天・強風の予報のため、海・屋外中心のスポットはおすすめできません'
+                      : '☔ Rain/wind alert: Marine or exposed outdoor spots are not recommended'}
+                  </p>
+                  <p className="text-rose-800 mt-0.5 leading-relaxed">
+                    {currentLanguage === 'ja'
+                      ? `対象スポット：${activeSafety.conflictedSpotNames.join('・')}。屋内・温泉中心コースへの切り替えをおすすめします。`
+                      : `Affected stops: ${activeSafety.conflictedSpotNames.join(', ')}. Consider switching to an indoor & hot spring route.`}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleGenerateCourse('rainy')}
+                className="shrink-0 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
+              >
+                {currentLanguage === 'ja' ? '☔ 雨天・屋内コースに変更' : 'Switch to Rain-Safe Route'}
+              </button>
+            </div>
+          )}
+
+          {/* Closed / Holiday / Off-Season Spot Alert */}
+          {activeSafety.closedSpotNames.length > 0 && (
+            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="flex items-start gap-2.5 text-amber-950">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-extrabold">
+                    {currentLanguage === 'ja'
+                      ? '本日は定休日・期間外休業中のスポットが含まれています'
+                      : 'This route includes spots that are closed today'}
+                  </p>
+                  <p className="text-amber-900 mt-0.5 leading-relaxed">
+                    {activeSafety.closedSpotNames.join(' / ')}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleGenerateCourse()}
+                className="shrink-0 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
+              >
+                {currentLanguage === 'ja' ? '営業中スポットで自動再編成' : 'Rebuild With Open Spots'}
+              </button>
+            </div>
+          )}
+
           {/* Quick Metrics Bar */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">
             <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100 flex items-center gap-2.5">
@@ -625,7 +894,11 @@ export const CoursePlanView: React.FC<CoursePlanViewProps> = ({
               <div>
                 <span className="text-xs text-slate-500 font-semibold block">{av.course.metricBudget}</span>
                 <span className="text-xs sm:text-sm font-black text-slate-900">
-                  ¥{activeCourse.estimatedBudgetAdult.toLocaleString()}〜
+                  {activeCourse.estimatedBudgetAdult === 0
+                    ? currentLanguage === 'ja'
+                      ? '¥0（入場無料）'
+                      : '¥0 (Free)'
+                    : `¥${activeCourse.estimatedBudgetAdult.toLocaleString()}`}
                 </span>
               </div>
             </div>

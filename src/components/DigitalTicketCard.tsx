@@ -51,11 +51,11 @@ export const DigitalTicketCard: React.FC<DigitalTicketCardProps> = ({
     });
 
     QRCode.toDataURL(qrPayload, {
-      width: 280,
-      margin: 2,
+      width: 320,
+      margin: 3,
       errorCorrectionLevel: 'M',
       color: {
-        dark: '#0f172a',
+        dark: '#000000',
         light: '#ffffff',
       },
     })

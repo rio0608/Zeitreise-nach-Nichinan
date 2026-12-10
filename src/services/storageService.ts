@@ -5,10 +5,10 @@ import {
   CongestionLevel,
   ManualOperatingOverride,
 } from '../types';
-import { initialOperationInfo, nichinanSpotsData, sampleReservations } from '../data/initialData';
+import { initialOperationInfo, nichinanSpotsData } from '../data/initialData';
 
 const OPERATION_STORAGE_KEY = 'nichinan_trip_operation_v2';
-const RESERVATIONS_STORAGE_KEY = 'nichinan_trip_reservations_v2';
+const RESERVATIONS_STORAGE_KEY = 'nichinan_trip_reservations_v3';
 const MY_RESERVATIONS_KEY = 'nichinan_trip_my_reservations_v2';
 const SPOTS_STORAGE_KEY = 'nichinan_trip_spots_v2';
 const FAVORITES_STORAGE_KEY = 'nichinan_trip_favorites_v1';
@@ -91,29 +91,13 @@ export const storageService = {
       if (data) {
         const stored: Reservation[] = JSON.parse(data);
         if (Array.isArray(stored)) {
-          // Merge missing sample reservations so all venues have sample bookings available
-          const existingIds = new Set(stored.map((r) => r.id));
-          const missingSamples = sampleReservations.filter((s) => !existingIds.has(s.id));
-          if (missingSamples.length > 0) {
-            const merged = [...stored, ...missingSamples];
-            try {
-              localStorage.setItem(RESERVATIONS_STORAGE_KEY, JSON.stringify(merged));
-            } catch {}
-            return merged;
-          }
           return stored;
         }
       }
     } catch {
       // ignore
     }
-    // initialize with sample reservations
-    try {
-      localStorage.setItem(RESERVATIONS_STORAGE_KEY, JSON.stringify(sampleReservations));
-    } catch {
-      // ignore
-    }
-    return sampleReservations;
+    return [];
   },
 
   getStaffAssignedSpotId(): string | null {
@@ -237,6 +221,216 @@ export const storageService = {
     } catch {
       // ignore
     }
+  },
+
+  upsertReservationLocal(reservation: Reservation): void {
+    const list = this.getAllReservations();
+    const exists = list.some((r) => r.id === reservation.id);
+    const updated = exists
+      ? list.map((r) => (r.id === reservation.id ? reservation : r))
+      : [reservation, ...list];
+    try {
+      localStorage.setItem(RESERVATIONS_STORAGE_KEY, JSON.stringify(updated));
+      window.dispatchEvent(new CustomEvent('nichinan_data_update'));
+    } catch {
+      // ignore
+    }
+  },
+
+  async createReservationOnServer(reservation: Reservation): Promise<Reservation> {
+    const res = await fetch('/api/reservations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(reservation),
+    });
+
+    const data = (await res.json().catch(() => ({}))) as {
+      reservation?: Reservation;
+      error?: string;
+    };
+
+    if (!res.ok || !data.reservation) {
+      throw new Error(data.error || '予約の登録に失敗しました。');
+    }
+
+    const saved = data.reservation;
+    this.addReservation(saved);
+    return saved;
+  },
+
+  async fetchStaffReservationsFromServer(
+    staffToken: string
+  ): Promise<{ ok: boolean; unauthorized?: boolean; reservations: Reservation[] }> {
+    if (!staffToken) {
+      return { ok: false, unauthorized: true, reservations: [] };
+    }
+    try {
+      const res = await fetch('/api/reservations', {
+        headers: { Authorization: `Bearer ${staffToken}` },
+      });
+      if (res.status === 401) {
+        return { ok: false, unauthorized: true, reservations: [] };
+      }
+      if (!res.ok) {
+        return { ok: false, reservations: this.getAllReservations() };
+      }
+      const data = (await res.json()) as { reservations?: Reservation[] };
+      if (Array.isArray(data.reservations)) {
+        try {
+          localStorage.setItem(RESERVATIONS_STORAGE_KEY, JSON.stringify(data.reservations));
+          window.dispatchEvent(new CustomEvent('nichinan_data_update'));
+        } catch {
+          // ignore
+        }
+        return { ok: true, reservations: data.reservations };
+      }
+      return { ok: false, reservations: this.getAllReservations() };
+    } catch {
+      return { ok: false, reservations: this.getAllReservations() };
+    }
+  },
+
+  async syncMyReservationsFromServer(): Promise<Reservation[]> {
+    const myIds = this.getMyReservationIds();
+    if (myIds.length === 0) {
+      return [];
+    }
+    try {
+      const res = await fetch('/api/reservations/lookup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: myIds }),
+      });
+      if (!res.ok) {
+        return [];
+      }
+      const data = (await res.json()) as { reservations?: Reservation[] };
+      if (!Array.isArray(data.reservations)) {
+        return [];
+      }
+      const existing = this.getAllReservations();
+      const byId = new Map(existing.map((r) => [r.id, r]));
+      for (const srv of data.reservations) {
+        byId.set(srv.id, srv);
+      }
+      const merged = Array.from(byId.values());
+      try {
+        localStorage.setItem(RESERVATIONS_STORAGE_KEY, JSON.stringify(merged));
+        window.dispatchEvent(new CustomEvent('nichinan_data_update'));
+      } catch {
+        // ignore
+      }
+      return data.reservations;
+    } catch {
+      return [];
+    }
+  },
+
+  async updateReservationStatusOnServer(
+    id: string,
+    status: 'valid' | 'used' | 'cancelled',
+    staffToken: string | null,
+    assignedSpotId?: string | null,
+    paymentMethod?: Reservation['paymentMethod']
+  ): Promise<{
+    ok: boolean;
+    unauthorized?: boolean;
+    error?: string;
+    reservation?: Reservation;
+  }> {
+    if (!staffToken) {
+      return { ok: false, unauthorized: true, error: 'スタッフ認証が必要です。' };
+    }
+    try {
+      const res = await fetch(`/api/reservations/${encodeURIComponent(id)}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${staffToken}`,
+        },
+        body: JSON.stringify({
+          status,
+          assignedSpotId: assignedSpotId || undefined,
+          paymentMethod,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        reservation?: Reservation;
+        error?: string;
+      };
+      if (res.status === 401) {
+        return { ok: false, unauthorized: true, error: data.error };
+      }
+      if (!res.ok || !data.reservation) {
+        return { ok: false, error: data.error || '更新に失敗しました。' };
+      }
+      this.upsertReservationLocal(data.reservation);
+      return { ok: true, reservation: data.reservation };
+    } catch {
+      return { ok: false, error: 'サーバーとの通信に失敗しました。' };
+    }
+  },
+
+  async checkinQrOnServer(
+    ticketOrId: string,
+    staffToken: string | null,
+    assignedSpotId?: string | null,
+    paymentMethod?: Reservation['paymentMethod'],
+    fallbackReservation?: Reservation
+  ): Promise<{
+    ok: boolean;
+    unauthorized?: boolean;
+    error?: string;
+    reservation?: Reservation;
+  }> {
+    if (!staffToken) {
+      return { ok: false, unauthorized: true, error: 'スタッフ認証が必要です。' };
+    }
+    try {
+      const res = await fetch('/api/reservations/checkin-qr', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${staffToken}`,
+        },
+        body: JSON.stringify({
+          ticketOrId,
+          assignedSpotId: assignedSpotId || undefined,
+          paymentMethod,
+          fallbackReservation,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        reservation?: Reservation;
+        error?: string;
+      };
+      if (res.status === 401) {
+        return { ok: false, unauthorized: true, error: data.error };
+      }
+      if (!res.ok || !data.reservation) {
+        return { ok: false, error: data.error || '受付処理に失敗しました。' };
+      }
+      this.upsertReservationLocal(data.reservation);
+      return { ok: true, reservation: data.reservation };
+    } catch {
+      return { ok: false, error: 'サーバーとの通信に失敗しました。' };
+    }
+  },
+
+  async deleteReservationOnServer(id: string, staffToken?: string | null): Promise<void> {
+    try {
+      const headers: Record<string, string> = {};
+      if (staffToken) {
+        headers.Authorization = `Bearer ${staffToken}`;
+      }
+      await fetch(`/api/reservations/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers,
+      });
+    } catch {
+      // ignore network error and remove locally
+    }
+    this.deleteReservation(id);
   },
 
   getFavoriteSpotIds(): string[] {

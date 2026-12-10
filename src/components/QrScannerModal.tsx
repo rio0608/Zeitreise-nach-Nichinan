@@ -1,5 +1,14 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import jsQR from 'jsqr';
+import {
+  QRCodeReader,
+  BinaryBitmap,
+  HybridBinarizer,
+  GlobalHistogramBinarizer,
+  RGBLuminanceSource,
+  InvertedLuminanceSource,
+  DecodeHintType,
+} from '@zxing/library';
 import { Reservation, NichinanSpot } from '../types';
 import { storageService } from '../services/storageService';
 import {
@@ -16,10 +25,97 @@ import {
   ArrowLeft,
   Receipt,
   Store,
-  Ban,
+  RefreshCw,
+  Flashlight,
 } from 'lucide-react';
 import { Language, getSpotTranslation } from '../i18n/translations';
 import { getAppViewT, fmt } from '../i18n/appViewTranslations';
+
+type NativeBarcodeDetector = {
+  detect: (source: ImageBitmapSource) => Promise<Array<{ rawValue?: string }>>;
+};
+
+const zxingHints = new Map<DecodeHintType, unknown>([[DecodeHintType.TRY_HARDER, true]]);
+
+const decodeCanvasWithAllEngines = async (
+  canvas: HTMLCanvasElement,
+  ctx: CanvasRenderingContext2D,
+  detector: NativeBarcodeDetector | null,
+  zxingReader: QRCodeReader,
+  useHeavyZxingPasses: boolean
+): Promise<string | null> => {
+  // 1. Native BarcodeDetector (Chrome/Android/Edge hardware-accelerated fast path)
+  if (detector) {
+    try {
+      const barcodes = await detector.detect(canvas);
+      const hit = barcodes.find((b) => Boolean(b.rawValue));
+      if (hit?.rawValue) {
+        return hit.rawValue;
+      }
+    } catch {
+      // Fall through to JS decoders
+    }
+  }
+
+  const w = canvas.width;
+  const h = canvas.height;
+  if (w <= 0 || h <= 0) return null;
+
+  const imageData = ctx.getImageData(0, 0, w, h);
+
+  // 2. jsQR (fast, supports normal & inverted QR codes)
+  const jsQrHit = jsQR(imageData.data, w, h, {
+    inversionAttempts: 'attemptBoth',
+  });
+  if (jsQrHit?.data) {
+    return jsQrHit.data;
+  }
+
+  // 3. @zxing/library QRCodeReader (handles perspective tilt, glare, screen moire & dense JSON QR)
+  const pixelCount = w * h;
+  const luminance = new Uint8ClampedArray(pixelCount);
+  const rgba = imageData.data;
+  for (let i = 0, p = 0; i < pixelCount; i++, p += 4) {
+    luminance[i] = (rgba[p] + (rgba[p + 1] << 1) + rgba[p + 2]) >> 2;
+  }
+
+  const source = new RGBLuminanceSource(luminance, w, h);
+  try {
+    const res = zxingReader.decode(new BinaryBitmap(new HybridBinarizer(source)), zxingHints);
+    if (res?.getText()) {
+      return res.getText();
+    }
+  } catch {
+    // try alternate binarizers if requested
+  }
+
+  if (useHeavyZxingPasses) {
+    try {
+      const resGlobal = zxingReader.decode(
+        new BinaryBitmap(new GlobalHistogramBinarizer(source)),
+        zxingHints
+      );
+      if (resGlobal?.getText()) {
+        return resGlobal.getText();
+      }
+    } catch {
+      // ignore
+    }
+    try {
+      const resInverted = zxingReader.decode(
+        new BinaryBitmap(new HybridBinarizer(new InvertedLuminanceSource(source))),
+        zxingHints
+      );
+      if (resInverted?.getText()) {
+        return resInverted.getText();
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  return null;
+};
 
 interface QrScannerModalProps {
   isOpen: boolean;
@@ -27,6 +123,7 @@ interface QrScannerModalProps {
   onScanSuccess: (reservation: Reservation) => void;
   reservations: Reservation[];
   spots?: NichinanSpot[];
+  staffToken?: string | null;
   assignedSpotId?: string | null;
   currentLanguage?: Language;
 }
@@ -39,6 +136,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   onScanSuccess,
   reservations,
   spots = [],
+  staffToken = null,
   assignedSpotId,
   currentLanguage = 'ja',
 }) => {
@@ -60,12 +158,21 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   const [isStartingCamera, setIsStartingCamera] = useState<boolean>(false);
   const [cameraError, setCameraError] = useState<string>('');
   const [frameDetectedFlash, setFrameDetectedFlash] = useState<boolean>(false);
+  const [videoDevices, setVideoDevices] = useState<MediaDeviceInfo[]>([]);
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
+  const [hasTorch, setHasTorch] = useState<boolean>(false);
+  const [torchOn, setTorchOn] = useState<boolean>(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const lastDecodedRef = useRef<{ value: string; at: number } | null>(null);
   const isMountedOpenRef = useRef<boolean>(false);
+  const zxingReaderRef = useRef<QRCodeReader | null>(null);
+
+  if (!zxingReaderRef.current) {
+    zxingReaderRef.current = new QRCodeReader();
+  }
 
   const av = getAppViewT(currentLanguage);
   const s = av.adminAndScanner;
@@ -133,67 +240,186 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
     setCameraActive(false);
     setIsStartingCamera(false);
     setFrameDetectedFlash(false);
+    setHasTorch(false);
+    setTorchOn(false);
   }, []);
 
-  const startCamera = useCallback(async () => {
-    setCameraError('');
-    setIsStartingCamera(true);
+  const startCamera = useCallback(
+    async (explicitDeviceId?: string) => {
+      setCameraError('');
+      setIsStartingCamera(true);
+      setHasTorch(false);
+      setTorchOn(false);
 
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    }
-
-    const currS = getAppViewT(currentLanguage).adminAndScanner;
-
-    try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setCameraError(currS.scannerCamUnavailable);
-        setIsStartingCamera(false);
-        return;
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
       }
 
-      let stream: MediaStream;
+      const currS = getAppViewT(currentLanguage).adminAndScanner;
+
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-          },
-          audio: false,
-        });
-      } catch {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: true,
-          audio: false,
-        });
-      }
-
-      if (!isMountedOpenRef.current) {
-        stream.getTracks().forEach((track) => track.stop());
-        return;
-      }
-
-      streamRef.current = stream;
-      const videoEl = videoRef.current;
-      if (videoEl) {
-        videoEl.srcObject = stream;
-        try {
-          await videoEl.play();
-        } catch {
-          // autoPlay/playsInline handles playback once metadata loads
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          setCameraError(currS.scannerCamUnavailable);
+          setIsStartingCamera(false);
+          return;
         }
+
+        const constraintAttempts: MediaStreamConstraints[] = explicitDeviceId
+          ? [
+              {
+                video: {
+                  deviceId: { exact: explicitDeviceId },
+                  width: { ideal: 1280 },
+                  height: { ideal: 720 },
+                },
+                audio: false,
+              },
+              { video: { deviceId: { exact: explicitDeviceId } }, audio: false },
+              { video: { facingMode: { ideal: 'environment' } }, audio: false },
+              { video: true, audio: false },
+            ]
+          : [
+              {
+                video: {
+                  facingMode: { ideal: 'environment' },
+                  width: { ideal: 1280 },
+                  height: { ideal: 720 },
+                },
+                audio: false,
+              },
+              { video: { facingMode: 'environment' }, audio: false },
+              { video: true, audio: false },
+            ];
+
+        let stream: MediaStream | null = null;
+        let lastErr: unknown = null;
+        for (const constraints of constraintAttempts) {
+          try {
+            stream = await navigator.mediaDevices.getUserMedia(constraints);
+            break;
+          } catch (err) {
+            lastErr = err;
+          }
+        }
+
+        if (!stream) {
+          throw lastErr || new Error('Camera stream unavailable');
+        }
+
+        if (!isMountedOpenRef.current) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+
+        streamRef.current = stream;
+
+        const videoTrack = stream.getVideoTracks()[0];
+        if (videoTrack) {
+          const settings = videoTrack.getSettings?.();
+          if (settings?.deviceId) {
+            setSelectedDeviceId(settings.deviceId);
+          }
+
+          if (typeof videoTrack.getCapabilities === 'function') {
+            try {
+              const caps = videoTrack.getCapabilities() as MediaTrackCapabilities & {
+                focusMode?: string[];
+                torch?: boolean;
+              };
+              if (caps.torch) {
+                setHasTorch(true);
+              }
+              if (
+                Array.isArray(caps.focusMode) &&
+                caps.focusMode.includes('continuous') &&
+                typeof videoTrack.applyConstraints === 'function'
+              ) {
+                await videoTrack.applyConstraints({
+                  advanced: [{ focusMode: 'continuous' } as unknown as MediaTrackConstraintSet],
+                });
+              }
+            } catch {
+              // ignore unsupported track capabilities
+            }
+          }
+        }
+
+        // Refresh camera list once permission is granted (useful for multi-lens Android phones)
+        if (navigator.mediaDevices.enumerateDevices) {
+          try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            setVideoDevices(devices.filter((d) => d.kind === 'videoinput'));
+          } catch {
+            // ignore
+          }
+        }
+
+        const videoEl = videoRef.current;
+        if (videoEl) {
+          videoEl.setAttribute('playsinline', 'true');
+          videoEl.setAttribute('webkit-playsinline', 'true');
+          videoEl.muted = true;
+          videoEl.srcObject = stream;
+
+          await new Promise<void>((resolve) => {
+            if (videoEl.readyState >= 1) {
+              resolve();
+              return;
+            }
+            let settled = false;
+            const done = () => {
+              if (!settled) {
+                settled = true;
+                videoEl.removeEventListener('loadedmetadata', done);
+                resolve();
+              }
+            };
+            videoEl.addEventListener('loadedmetadata', done);
+            window.setTimeout(done, 1200);
+          });
+
+          try {
+            await videoEl.play();
+          } catch {
+            // autoPlay/playsInline handles playback once permitted
+          }
+        }
+        setCameraActive(true);
+        setIsStartingCamera(false);
+      } catch (err) {
+        console.warn('Camera access denied or unavailable', err);
+        setCameraError(currS.scannerCamDenied);
+        setCameraActive(false);
+        setIsStartingCamera(false);
       }
-      setCameraActive(true);
-      setIsStartingCamera(false);
-    } catch (err) {
-      console.warn('Camera access denied or unavailable', err);
-      setCameraError(currS.scannerCamDenied);
-      setCameraActive(false);
-      setIsStartingCamera(false);
+    },
+    [currentLanguage]
+  );
+
+  const handleSwitchCamera = () => {
+    if (videoDevices.length < 2 || isStartingCamera) return;
+    const currentIdx = videoDevices.findIndex((d) => d.deviceId === selectedDeviceId);
+    const nextIdx = currentIdx >= 0 ? (currentIdx + 1) % videoDevices.length : 0;
+    const nextDevice = videoDevices[nextIdx];
+    if (nextDevice?.deviceId) {
+      void startCamera(nextDevice.deviceId);
     }
-  }, [currentLanguage]);
+  };
+
+  const handleToggleTorch = async () => {
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (!track || typeof track.applyConstraints !== 'function') return;
+    const nextVal = !torchOn;
+    try {
+      await track.applyConstraints({
+        advanced: [{ torch: nextVal } as unknown as MediaTrackConstraintSet],
+      });
+      setTorchOn(nextVal);
+    } catch {
+      setHasTorch(false);
+    }
+  };
 
   useEffect(() => {
     isMountedOpenRef.current = isOpen;
@@ -202,7 +428,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
       setModalPhase('scan');
       setActiveTicket(null);
       setScanError('');
-      startCamera();
+      void startCamera();
     } else {
       stopCamera();
       setModalPhase('scan');
@@ -238,21 +464,31 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
       }
 
       const currentList = storageService.getAllReservations();
-      const existing = currentList.find(
-        (r) =>
-          r.ticketNumber.toLowerCase() === searchTicketNum.toLowerCase() ||
-          r.id.toLowerCase() === searchId.toLowerCase()
-      );
+      const existing =
+        reservations.find(
+          (r) =>
+            r.ticketNumber.toLowerCase() === searchTicketNum.toLowerCase() ||
+            r.id.toLowerCase() === searchId.toLowerCase()
+        ) ||
+        currentList.find(
+          (r) =>
+            r.ticketNumber.toLowerCase() === searchTicketNum.toLowerCase() ||
+            r.id.toLowerCase() === searchId.toLowerCase()
+        );
       if (existing) {
         return existing;
       }
 
-      // Cross-device support
+      // Cross-device support (only for real issued digital ticket QR payloads)
       if (
         parsedJson &&
         (parsedJson.type === 'NICHINAN_TOURISM_DIGITAL_TICKET' ||
-          (parsedJson.ticket && parsedJson.spot))
+          (parsedJson.ticket && parsedJson.spot && parsedJson.spotId))
       ) {
+        const spotId = String(parsedJson.spotId || '').trim();
+        if (!spotId || !searchTicketNum) {
+          return null;
+        }
         const guests = Math.max(1, Number(parsedJson.guests) || 1);
         const ad =
           parsedJson.ad !== undefined &&
@@ -280,13 +516,12 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
           bookedAtStr = new Date().toLocaleString();
         }
 
-        const spotId = String(parsedJson.spotId || 'spot-sunmesse');
         const fallbackSpotName =
           getSpotTranslation(spotId, currentLanguage)?.name || String(parsedJson.spot || '');
 
         return {
-          id: searchId || `NCN-${Date.now()}`,
-          ticketNumber: searchTicketNum || `NCN-${Math.floor(1000 + Math.random() * 9000)}`,
+          id: searchId,
+          ticketNumber: searchTicketNum,
           spotId,
           spotName: String(parsedJson.spot || fallbackSpotName),
           customerName: String(parsedJson.name || 'Guest'),
@@ -309,12 +544,22 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
 
       return null;
     },
-    [currentLanguage]
+    [currentLanguage, reservations]
   );
 
   const handleQrRecognized = useCallback(
-    (codeOrPayload: string) => {
-      const resolved = resolveReservationFromCode(codeOrPayload);
+    async (codeOrPayload: string) => {
+      let resolved = resolveReservationFromCode(codeOrPayload);
+      if (!resolved && staffToken) {
+        const refreshed = await storageService.fetchStaffReservationsFromServer(staffToken);
+        if (refreshed.ok) {
+          const raw = codeOrPayload.trim().toLowerCase();
+          resolved =
+            refreshed.reservations.find(
+              (r) => r.ticketNumber.toLowerCase() === raw || r.id.toLowerCase() === raw
+            ) || null;
+        }
+      }
       if (!resolved) {
         const currS = getAppViewT(currentLanguage).adminAndScanner;
         setScanError(fmt(currS.scannerNotFound, { code: codeOrPayload }));
@@ -347,16 +592,20 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
       setSelectedPaymentMethod(resolved.paymentMethod || 'paypay');
       setModalPhase('payment');
     },
-    [currentLanguage, resolveReservationFromCode, stopCamera, activeAssignedSpotId, assignedSpotName]
+    [
+      currentLanguage,
+      resolveReservationFromCode,
+      staffToken,
+      stopCamera,
+      activeAssignedSpotId,
+      assignedSpotName,
+    ]
   );
 
-  // Real-time QR code detection specifically focused on the center reticle frame
+  // Real-time multi-engine QR detection alternating full-frame & high-res center ROI
   useEffect(() => {
     if (!isOpen || !cameraActive || modalPhase !== 'scan') return;
 
-    type NativeBarcodeDetector = {
-      detect: (source: ImageBitmapSource) => Promise<Array<{ rawValue?: string }>>;
-    };
     const BarcodeDetectorCtor = (
       window as unknown as {
         BarcodeDetector?: new (opts?: { formats?: string[] }) => NativeBarcodeDetector;
@@ -365,8 +614,10 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
     const detector = BarcodeDetectorCtor
       ? new BarcodeDetectorCtor({ formats: ['qr_code'] })
       : null;
+    const zxingReader = zxingReaderRef.current || new QRCodeReader();
 
     let isScanning = false;
+    let tickCount = 0;
 
     const handleDecodedValue = (raw: string) => {
       const now = Date.now();
@@ -375,8 +626,8 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
         lastDecodedRef.current = { value: raw, at: now };
         setFrameDetectedFlash(true);
         window.setTimeout(() => {
-          handleQrRecognized(raw);
-        }, 220);
+          void handleQrRecognized(raw);
+        }, 200);
       }
     };
 
@@ -388,42 +639,40 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
       if (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) return;
 
       isScanning = true;
+      tickCount += 1;
       try {
         const vw = video.videoWidth;
         const vh = video.videoHeight;
-
-        const roiSize = Math.max(120, Math.round(Math.min(vw, vh) * 0.72));
-        const sx = Math.max(0, Math.round((vw - roiSize) / 2));
-        const sy = Math.max(0, Math.round((vh - roiSize) / 2));
-        const targetSize = Math.min(640, Math.max(420, roiSize));
-
-        canvas.width = targetSize;
-        canvas.height = targetSize;
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
         if (!ctx) return;
 
-        ctx.drawImage(video, sx, sy, roiSize, roiSize, 0, 0, targetSize, targetSize);
-
-        if (detector) {
-          try {
-            const barcodes = await detector.detect(canvas);
-            const hit = barcodes.find((b) => Boolean(b.rawValue));
-            if (hit?.rawValue) {
-              handleDecodedValue(hit.rawValue);
-              return;
-            }
-          } catch {
-            // Fall through to jsQR
-          }
+        // Alternate between center high-detail ROI (odd ticks) and full frame (even ticks)
+        // so both portrait/landscape crops & dense QR codes decode reliably on every device
+        if (tickCount % 2 === 1) {
+          const roiSize = Math.max(160, Math.round(Math.min(vw, vh) * 0.78));
+          const sx = Math.max(0, Math.round((vw - roiSize) / 2));
+          const sy = Math.max(0, Math.round((vh - roiSize) / 2));
+          const targetSize = Math.min(760, Math.max(520, roiSize));
+          canvas.width = targetSize;
+          canvas.height = targetSize;
+          ctx.drawImage(video, sx, sy, roiSize, roiSize, 0, 0, targetSize, targetSize);
+        } else {
+          const maxSide = 960;
+          const scale = Math.min(1, maxSide / Math.max(vw, vh));
+          canvas.width = Math.max(1, Math.round(vw * scale));
+          canvas.height = Math.max(1, Math.round(vh * scale));
+          ctx.drawImage(video, 0, 0, vw, vh, 0, 0, canvas.width, canvas.height);
         }
 
-        const imageData = ctx.getImageData(0, 0, targetSize, targetSize);
-        const code = jsQR(imageData.data, imageData.width, imageData.height, {
-          inversionAttempts: 'attemptBoth',
-        });
-
-        if (code && code.data) {
-          handleDecodedValue(code.data);
+        const decoded = await decodeCanvasWithAllEngines(
+          canvas,
+          ctx,
+          detector,
+          zxingReader,
+          tickCount % 4 === 0
+        );
+        if (decoded) {
+          handleDecodedValue(decoded);
         }
       } finally {
         isScanning = false;
@@ -432,35 +681,82 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
 
     const intervalId = window.setInterval(() => {
       void scanFrame();
-    }, 150);
+    }, 160);
 
     return () => window.clearInterval(intervalId);
   }, [isOpen, cameraActive, modalPhase, handleQrRecognized]);
 
-  // Decode QR code from a captured camera photo or uploaded image
-  const handleImageFileScan = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Decode QR code from a captured camera photo or uploaded image (multi-scale + multi-engine)
+  const handleImageFileScan = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
 
+    const BarcodeDetectorCtor = (
+      window as unknown as {
+        BarcodeDetector?: new (opts?: { formats?: string[] }) => NativeBarcodeDetector;
+      }
+    ).BarcodeDetector;
+    const detector = BarcodeDetectorCtor
+      ? new BarcodeDetectorCtor({ formats: ['qr_code'] })
+      : null;
+    const zxingReader = zxingReaderRef.current || new QRCodeReader();
+
+    const tryDecodeSource = async (
+      source: CanvasImageSource,
+      srcW: number,
+      srcH: number
+    ): Promise<string | null> => {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx || srcW <= 0 || srcH <= 0) return null;
+
+      // Pass 1: full image scaled to 1400px max
+      for (const maxDim of [1400, 900]) {
+        const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+        canvas.width = Math.max(1, Math.round(srcW * scale));
+        canvas.height = Math.max(1, Math.round(srcH * scale));
+        ctx.drawImage(source, 0, 0, srcW, srcH, 0, 0, canvas.width, canvas.height);
+        const hit = await decodeCanvasWithAllEngines(canvas, ctx, detector, zxingReader, true);
+        if (hit) return hit;
+      }
+
+      // Pass 2: center 70% square crop (helpful for distant camera shots)
+      const roi = Math.round(Math.min(srcW, srcH) * 0.7);
+      const sx = Math.max(0, Math.round((srcW - roi) / 2));
+      const sy = Math.max(0, Math.round((srcH - roi) / 2));
+      canvas.width = Math.min(1000, Math.max(600, roi));
+      canvas.height = canvas.width;
+      ctx.drawImage(source, sx, sy, roi, roi, 0, 0, canvas.width, canvas.height);
+      return decodeCanvasWithAllEngines(canvas, ctx, detector, zxingReader, true);
+    };
+
+    try {
+      if (typeof createImageBitmap === 'function') {
+        const bitmap = await createImageBitmap(file);
+        try {
+          const decoded = await tryDecodeSource(bitmap, bitmap.width, bitmap.height);
+          if (decoded) {
+            await handleQrRecognized(decoded);
+          } else {
+            setScanError(s.scannerImageFailed);
+          }
+          return;
+        } finally {
+          bitmap.close?.();
+        }
+      }
+    } catch {
+      // Fall back to FileReader + HTMLImageElement
+    }
+
     const reader = new FileReader();
     reader.onload = () => {
       const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const maxDim = 1024;
-        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-        canvas.width = Math.max(1, Math.round(img.width * scale));
-        canvas.height = Math.max(1, Math.round(img.height * scale));
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const code = jsQR(imageData.data, imageData.width, imageData.height, {
-          inversionAttempts: 'attemptBoth',
-        });
-        if (code && code.data) {
-          handleQrRecognized(code.data);
+      img.onload = async () => {
+        const decoded = await tryDecodeSource(img, img.width, img.height);
+        if (decoded) {
+          await handleQrRecognized(decoded);
         } else {
           setScanError(s.scannerImageFailed);
         }
@@ -477,53 +773,30 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
     setManualCode('');
   };
 
-  const handleSimulateScanNext = () => {
+  const pendingVenueTickets = reservations.filter(
+    (r) => r.status === 'valid' && (!activeAssignedSpotId || r.spotId === activeAssignedSpotId)
+  );
+
+  const handleSimulateScanNext = async () => {
     const all = storageService.getAllReservations();
     const validRes = activeAssignedSpotId
       ? reservations.find((r) => r.status === 'valid' && r.spotId === activeAssignedSpotId) ||
-        all.find((r) => r.status === 'valid' && r.spotId === activeAssignedSpotId) ||
-        reservations.find((r) => r.status === 'valid')
+        all.find((r) => r.status === 'valid' && r.spotId === activeAssignedSpotId)
       : reservations.find((r) => r.status === 'valid') ||
         all.find((r) => r.status === 'valid');
 
     if (validRes) {
-      handleQrRecognized(validRes.ticketNumber);
+      await handleQrRecognized(validRes.ticketNumber);
     } else {
-      const targetSpotId = activeAssignedSpotId || 'spot-sunmesse';
-      const targetSpot = spots.find((s) => s.id === targetSpotId);
-      const spotLoc = getSpotTranslation(targetSpotId, currentLanguage);
-      let bookedAtStr = new Date().toLocaleString('ja-JP');
-      try {
-        bookedAtStr = new Date().toLocaleString(currentLanguage || 'ja-JP');
-      } catch {
-        bookedAtStr = new Date().toLocaleString();
-      }
-      const demoRes: Reservation = {
-        id: `NCN-${Date.now()}`,
-        ticketNumber: `NCN-${Math.floor(1000 + Math.random() * 9000)}`,
-        spotId: targetSpotId,
-        spotName: spotLoc?.name || targetSpot?.name || 'SunMesse Nichinan',
-        customerName: av.booking.defaultCustomerName,
-        phone: '090-0000-0000',
-        date: new Date().toISOString().split('T')[0],
-        slotCategory: 'day',
-        timeRange: '11:00 - 12:00',
-        adultCount: 2,
-        childCount: 0,
-        selectedOption: spotLoc?.reservationOptions?.[0]
-          ? `${spotLoc.reservationOptions[0]} (2${av.common.guestUnit})`
-          : av.booking.basicPlanNoOptions,
-        totalAmount: 2800,
-        paymentMethod: 'paypay',
-        status: 'valid',
-        bookedAt: bookedAtStr,
-      };
-      storageService.addReservation(demoRes);
-      handleQrRecognized(demoRes.ticketNumber);
+      setScanError(
+        currentLanguage === 'ja'
+          ? '現在、受付可能な事前予約チケットはありません。お客様が予約を完了するとスキャン・受付できるようになります。'
+          : 'No pending reservation tickets are currently available.'
+      );
     }
   };
 
-  const handleConfirmPayment = () => {
+  const handleConfirmPayment = async () => {
     if (!activeTicket) return;
     if (activeAssignedSpotId && activeTicket.spotId !== activeAssignedSpotId) {
       setScanError(
@@ -531,11 +804,25 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
       );
       return;
     }
-    const paidRes = storageService.completeReservationPayment(activeTicket, selectedPaymentMethod);
+    const result = await storageService.checkinQrOnServer(
+      activeTicket.id || activeTicket.ticketNumber,
+      staffToken,
+      activeAssignedSpotId,
+      selectedPaymentMethod,
+      activeTicket
+    );
+    if (result.unauthorized) {
+      setScanError('スタッフ認証の有効期限が切れました。管理画面から再ログインしてください。');
+      return;
+    }
+    if (!result.ok || !result.reservation) {
+      setScanError(result.error || '受付・決済の保存に失敗しました。');
+      return;
+    }
     playSuccessChime();
-    setActiveTicket(paidRes);
+    setActiveTicket(result.reservation);
     setModalPhase('paid');
-    onScanSuccess(paidRes);
+    onScanSuccess(result.reservation);
   };
 
   const handleReturnToScanner = () => {
@@ -604,22 +891,25 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
           ref={fileInputRef}
           type="file"
           accept="image/*"
-          capture="environment"
-          onChange={handleImageFileScan}
+          onChange={(e) => {
+            void handleImageFileScan(e);
+          }}
           className="hidden"
         />
 
         {/* PHASE 1: SCANNER */}
         {modalPhase === 'scan' && (
           <>
-            {/* Camera Viewfinder Box */}
-            <div className="relative rounded-2xl overflow-hidden bg-slate-950 aspect-video flex items-center justify-center border-2 border-slate-800">
+            {/* Camera Viewfinder Box (always keep video mounted in layout for iOS/Android Safari) */}
+            <div className="relative rounded-2xl overflow-hidden bg-slate-950 aspect-[4/3] sm:aspect-video flex items-center justify-center border-2 border-slate-800">
               <video
                 ref={videoRef}
                 autoPlay
                 playsInline
                 muted
-                className={cameraActive ? 'w-full h-full object-cover' : 'hidden'}
+                className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 ${
+                  cameraActive ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                }`}
               />
 
               {cameraActive ? (
@@ -627,7 +917,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                   {/* Scan target reticle overlay */}
                   <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
                     <div
-                      className={`w-44 h-44 sm:w-52 sm:h-52 border-2 rounded-2xl relative transition-all duration-200 ${
+                      className={`w-48 h-48 sm:w-52 sm:h-52 border-2 rounded-2xl relative transition-all duration-200 ${
                         frameDetectedFlash
                           ? 'border-emerald-400 bg-emerald-400/20 scale-105 shadow-[0_0_24px_rgba(52,211,153,0.85)]'
                           : 'border-sky-400/85'
@@ -645,7 +935,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                   </div>
                 </>
               ) : (
-                <div className="text-center p-4 text-slate-400 space-y-2.5">
+                <div className="relative z-10 text-center p-4 text-slate-400 space-y-2.5">
                   <Camera
                     className={`w-8 h-8 mx-auto text-slate-400 ${
                       isStartingCamera ? 'animate-pulse text-sky-400' : ''
@@ -663,7 +953,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                     <button
                       id="btn-restart-camera"
                       type="button"
-                      onClick={startCamera}
+                      onClick={() => void startCamera()}
                       disabled={isStartingCamera}
                       className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1"
                     >
@@ -685,11 +975,38 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
             </div>
 
             {cameraActive && (
-              <div className="flex justify-end">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  {videoDevices.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={handleSwitchCamera}
+                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer border border-slate-200"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      <span>{currentLanguage === 'ja' ? 'カメラ切替' : 'Switch Camera'}</span>
+                    </button>
+                  )}
+                  {hasTorch && (
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleTorch()}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer border ${
+                        torchOn
+                          ? 'bg-amber-400 text-slate-950 border-amber-500'
+                          : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      <Flashlight className="w-3 h-3" />
+                      <span>{torchOn ? 'ライトON' : 'ライト'}</span>
+                    </button>
+                  )}
+                </div>
+
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="text-[11px] font-bold text-sky-700 hover:text-sky-900 inline-flex items-center gap-1 cursor-pointer"
+                  className="text-[11px] font-bold text-sky-700 hover:text-sky-900 inline-flex items-center gap-1 cursor-pointer ml-auto"
                 >
                   <ImagePlus className="w-3.5 h-3.5" />
                   <span>{s.scannerPhotoInlineBtn}</span>
@@ -704,23 +1021,25 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
               </div>
             )}
 
-            {/* Instant Auto-Scan Simulation Button */}
-            <div className="p-3 bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div className="min-w-0">
-                <span className="text-xs font-extrabold text-emerald-900 block">
-                  {s.scannerQuickTitle}
-                </span>
-                <span className="text-[11px] text-emerald-700 block">{s.scannerQuickDesc}</span>
+            {/* Quick Next Pending Ticket Button (only when real pending tickets exist) */}
+            {pendingVenueTickets.length > 0 && (
+              <div className="p-3 bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                  <span className="text-xs font-extrabold text-emerald-900 block">
+                    {s.scannerQuickTitle}
+                  </span>
+                  <span className="text-[11px] text-emerald-700 block">{s.scannerQuickDesc}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSimulateScanNext}
+                  className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-md transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>{s.scannerQuickBtn}</span>
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={handleSimulateScanNext}
-                className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-md transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
-              >
-                <Play className="w-3.5 h-3.5 fill-current" />
-                <span>{s.scannerQuickBtn}</span>
-              </button>
-            </div>
+            )}
 
             {/* Manual Ticket Input */}
             <form onSubmit={handleManualSubmit} className="space-y-2">
@@ -744,16 +1063,20 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
               </div>
             </form>
 
-            {/* Demo Fast Verification Shortcuts */}
+            {/* Pending Venue Ticket Shortcuts */}
             <div className="pt-2 border-t border-slate-100">
               <span className="text-[11px] text-slate-500 font-semibold block mb-2">
-                {s.scannerDemoShortcuts}
+                {pendingVenueTickets.length > 0
+                  ? currentLanguage === 'ja'
+                    ? '未受付の予約チケット（タップして照合）'
+                    : s.scannerDemoShortcuts
+                  : currentLanguage === 'ja'
+                    ? '現在、受付待ちの事前予約チケットはありません。'
+                    : 'No pending reservation tickets.'}
               </span>
-              <div className="flex flex-wrap gap-2">
-                {reservations
-                  .filter((r) => r.status === 'valid')
-                  .slice(0, 4)
-                  .map((r) => (
+              {pendingVenueTickets.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {pendingVenueTickets.slice(0, 4).map((r) => (
                     <button
                       key={r.id}
                       type="button"
@@ -767,7 +1090,8 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                       </span>
                     </button>
                   ))}
-              </div>
+                </div>
+              )}
             </div>
           </>
         )}

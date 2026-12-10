@@ -1,14 +1,17 @@
-import { CongestionLevel, LiveCongestionInfo, Language } from '../types';
+import { CongestionLevel, LiveCongestionInfo, Language, SpotOperatingStatus } from '../types';
 import { SPOT_COORDINATES, calculateDistanceKm, estimateRoadRoute } from './coursePlannerService';
 import { nichinanSpotsData } from '../data/initialData';
 import { UI_TRANSLATIONS } from '../i18n/translations';
 import { getAppViewT } from '../i18n/appViewTranslations';
+import { evaluateSpotOperatingStatus, getNichinanJstClock } from './operatingStatusService';
+import { getCachedSpotWeather } from './weatherService';
 
 export interface CongestionOptions {
   userCoords?: { latitude: number; longitude: number } | null;
   refreshSeed?: number;
   customHour?: number;
   lang?: Language | string;
+  operatingStatus?: SpotOperatingStatus;
 }
 
 // Generate Google Maps live traffic navigation URL for a spot
@@ -83,27 +86,60 @@ export function getNichinanTrafficOverview(
 
 /**
  * Calculate dynamic real-time congestion based on:
- * 1. Spot characteristics & peak hours (lunch, ocean daytime, sunset, night onsen/stars)
- * 2. User's real-time distance and road approach (closer locations get dynamic local flow)
- * 3. Live telemetry fluctuations (refreshed when user triggers refresh or moves)
+ * 1. Actual operating status (closed on regular holidays, outside hours, off-season, or bad weather -> 0% / smooth)
+ * 2. Spot characteristics & JST peak hours (lunch, ocean daytime, sunset, night onsen/stars)
+ * 3. Live weather impact (rain/strong wind reduces outdoor crowds)
+ * 4. User's real-time distance and road approach
  */
 export function calculateLiveCongestion(
   spotId: string,
   options: CongestionOptions = {}
 ): LiveCongestionInfo {
-  const { userCoords, refreshSeed = 0, customHour, lang = 'ja' } = options;
+  const { userCoords, refreshSeed = 0, customHour, lang = 'ja', operatingStatus } = options;
   const tc = getAppViewT(lang).trafficAndCongestion;
   const uiT = UI_TRANSLATIONS[lang] || UI_TRANSLATIONS.ja;
   const now = new Date();
+  const clock = getNichinanJstClock(now);
+  const cachedWeather = getCachedSpotWeather(spotId, lang);
+
+  // Check real operating status first (holiday, off-season, outside hours, severe weather, staff override)
+  const resolvedOpStatus =
+    operatingStatus ?? evaluateSpotOperatingStatus(spotId, cachedWeather, lang, { now });
+
+  const statusTextMap: Record<CongestionLevel, string> = {
+    smooth: uiT.statusSmooth,
+    moderate: uiT.statusModerate,
+    busy: uiT.statusBusy,
+  };
+
+  const timeString = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+  const googleMapsTrafficUrl = generateGoogleMapsTrafficUrl(spotId, userCoords);
+
+  // If the facility is closed (regular holiday, outside operating hours, off-season, weather closure),
+  // it cannot be crowded — always return 0% smooth with the exact closure reason.
+  if (customHour === undefined && resolvedOpStatus && !resolvedOpStatus.isOpen) {
+    return {
+      level: 'smooth',
+      statusText: statusTextMap.smooth,
+      waitingMinutesEstimate: 0,
+      trend: 'stable',
+      lastUpdated: timeString,
+      crowdPercentage: 0,
+      parkingStatus: 'vacant',
+      parkingText: tc.parkingVacant,
+      congestionReason: resolvedOpStatus.reason,
+      googleMapsTrafficUrl,
+    };
+  }
 
   // Current hour with fractional minutes in JST
   const currentHour =
     customHour !== undefined
       ? customHour
-      : now.getHours() + now.getMinutes() / 60;
-  const isWeekend = now.getDay() === 0 || now.getDay() === 6;
+      : clock.minutesSinceMidnight / 60;
+  const isWeekend = clock.dayOfWeek === 0 || clock.dayOfWeek === 6;
 
-  // Hash spotId + refreshSeed to generate realistic, dynamic live variance
+  // Hash spotId + refreshSeed to generate realistic, minor live variance
   let hash = 0;
   const seedString = `${spotId}_${refreshSeed}_${now.getMinutes()}_${isWeekend ? 1 : 0}`;
   for (let i = 0; i < seedString.length; i++) {
@@ -112,7 +148,7 @@ export function calculateLiveCongestion(
   }
   const varianceFactor = ((Math.abs(hash) % 100) - 50) / 100; // -0.5 ~ +0.5
 
-  // User proximity factor
+  // User proximity factor (minor)
   let distanceKm: number | null = null;
   let proximityBonus = 0;
   if (userCoords && SPOT_COORDINATES[spotId]) {
@@ -122,11 +158,10 @@ export function calculateLiveCongestion(
       SPOT_COORDINATES[spotId].lat,
       SPOT_COORDINATES[spotId].lng
     );
-    // If user is within 8km of the spot, simulate high local visibility
     if (distanceKm <= 5) {
-      proximityBonus = 8;
+      proximityBonus = 5;
     } else if (distanceKm <= 12) {
-      proximityBonus = 4;
+      proximityBonus = 2;
     }
   }
 
@@ -134,51 +169,70 @@ export function calculateLiveCongestion(
   let baseCrowd = 25;
   let defaultReason = tc.reasons.defaultSmooth;
   let peakType: 'daytime_ocean' | 'lunch_gourmet' | 'evening_sunset' | 'afternoon_history' | 'nature' = 'daytime_ocean';
+  let isOutdoorSpot = false;
 
   if (spotId === 'spot-sunmesse' || spotId === 'spot-udo-shrine') {
     peakType = 'daytime_ocean';
-    // Peak hours: 10:30 ~ 15:30
+    isOutdoorSpot = true;
+    // Peak hours: 10:30 ~ 15:00
     if (currentHour >= 11 && currentHour <= 15) {
-      baseCrowd = isWeekend ? 82 : 68;
+      baseCrowd = isWeekend ? 78 : 60;
       defaultReason = tc.reasons.sunmesseUdoPeak;
     } else if (currentHour >= 9.5 && currentHour < 11) {
-      baseCrowd = isWeekend ? 58 : 45;
+      baseCrowd = isWeekend ? 54 : 38;
       defaultReason = tc.reasons.sunmesseUdoMorning;
     } else if (currentHour > 15 && currentHour <= 16.5) {
-      baseCrowd = 50;
+      baseCrowd = isWeekend ? 46 : 32;
       defaultReason = tc.reasons.sunmesseUdoLateAfternoon;
     } else {
-      baseCrowd = 20;
+      baseCrowd = 18;
       defaultReason = tc.reasons.sunmesseUdoQuiet;
     }
   } else if (spotId === 'spot-katsuo-aburi') {
     peakType = 'lunch_gourmet';
     // Lunch peak: 11:30 ~ 13:45, Dinner: 18:00 ~ 20:00
     if (currentHour >= 11.5 && currentHour <= 13.8) {
-      baseCrowd = isWeekend ? 88 : 78;
+      baseCrowd = isWeekend ? 85 : 74;
       defaultReason = tc.reasons.katsuoLunch;
     } else if (currentHour >= 18 && currentHour <= 20) {
-      baseCrowd = 72;
+      baseCrowd = isWeekend ? 70 : 56;
       defaultReason = tc.reasons.katsuoDinner;
     } else if (currentHour >= 11 && currentHour < 11.5) {
-      baseCrowd = 42;
+      baseCrowd = 38;
       defaultReason = tc.reasons.katsuoOpening;
     } else {
-      baseCrowd = 22;
+      baseCrowd = 20;
       defaultReason = tc.reasons.katsuoIdle;
     }
-  } else if (spotId === 'spot-aburatsu-bar' || spotId === 'spot-nango-onsen' || spotId === 'spot-stargazing-tour') {
+  } else if (
+    spotId === 'spot-aburatsu-bar' ||
+    spotId === 'spot-nango-onsen' ||
+    spotId === 'spot-stargazing-tour' ||
+    spotId === 'spot-hotel-kitago' ||
+    spotId === 'spot-hinata-no-yado'
+  ) {
     peakType = 'evening_sunset';
-    // Sunset and night peaks: 17:00 ~ 21:30
+    isOutdoorSpot = spotId === 'spot-stargazing-tour';
+    // Evening & night bath/bar peaks: 17:00 ~ 21:00
     if (currentHour >= 17 && currentHour <= 21) {
-      baseCrowd = isWeekend ? 84 : 70;
+      baseCrowd = isWeekend ? 76 : 58;
       defaultReason = tc.reasons.eveningPeak;
-    } else if (currentHour >= 15.5 && currentHour < 17) {
-      baseCrowd = 48;
+    } else if (currentHour >= 15 && currentHour < 17) {
+      baseCrowd = isWeekend ? 48 : 36;
       defaultReason = tc.reasons.eveningPreSunset;
     } else {
-      baseCrowd = 25;
+      baseCrowd = 22;
       defaultReason = tc.reasons.eveningDayQuiet;
+    }
+  } else if (spotId === 'spot-minami-strawberry') {
+    peakType = 'daytime_ocean';
+    // Morning-midday strawberry picking peak: 10:00 ~ 13:30
+    if (currentHour >= 10 && currentHour <= 13.5) {
+      baseCrowd = isWeekend ? 76 : 48;
+      defaultReason = tc.reasons.natureActive;
+    } else {
+      baseCrowd = 22;
+      defaultReason = tc.reasons.natureQuiet;
     }
   } else if (
     spotId === 'spot-obi-castle' ||
@@ -188,41 +242,57 @@ export function calculateLiveCongestion(
     spotId === 'spot-michi-nango'
   ) {
     peakType = 'afternoon_history';
-    // Afternoon: 12:30 ~ 16:30
+    isOutdoorSpot = spotId !== 'spot-carp-station';
+    // Afternoon: 12:30 ~ 16:00
     if (currentHour >= 12.5 && currentHour <= 16) {
-      baseCrowd = isWeekend ? 65 : 48;
+      baseCrowd = isWeekend ? 62 : 44;
       defaultReason = tc.reasons.obiAfternoon;
     } else {
-      baseCrowd = 25;
+      baseCrowd = 20;
       defaultReason = tc.reasons.obiQuiet;
     }
   } else if (spotId === 'spot-marine-viewer-nango') {
     peakType = 'daytime_ocean';
+    isOutdoorSpot = true;
     // Sailing hours: 09:00 ~ 15:45
     if (currentHour >= 10 && currentHour <= 14.5) {
-      baseCrowd = isWeekend ? 64 : 44;
+      baseCrowd = isWeekend ? 62 : 42;
       defaultReason = tc.reasons.marinePeak;
     } else if (currentHour >= 9 && currentHour < 10) {
-      baseCrowd = 35;
+      baseCrowd = 32;
       defaultReason = tc.reasons.marineMorning;
     } else {
       baseCrowd = 15;
       defaultReason = tc.reasons.marineQuiet;
     }
   } else {
-    // Nature & activities: Clear SUP, Inohae Valley
+    // Nature & activities: Ocean Kayak, Odotsu Beach, Inohae Valley
     peakType = 'nature';
+    isOutdoorSpot = true;
     if (currentHour >= 10 && currentHour <= 15) {
-      baseCrowd = isWeekend ? 55 : 38;
+      baseCrowd = isWeekend ? 54 : 36;
       defaultReason = tc.reasons.natureActive;
     } else {
-      baseCrowd = 18;
+      baseCrowd = 16;
       defaultReason = tc.reasons.natureQuiet;
     }
   }
 
-  // Calculate final dynamic crowd percentage with variance and proximity
-  let finalCrowd = Math.round(baseCrowd + (varianceFactor * 16) + proximityBonus);
+  // Factor in live weather conditions for outdoor spots
+  let weatherAdjustment = 0;
+  if (cachedWeather && isOutdoorSpot) {
+    if (cachedWeather.weatherCategory === 'rain' || cachedWeather.precipitation >= 1) {
+      weatherAdjustment = -22;
+    } else if (cachedWeather.windSpeedKmH >= 20) {
+      weatherAdjustment = -12;
+    }
+  }
+  if (resolvedOpStatus?.code === 'caution') {
+    weatherAdjustment = Math.min(weatherAdjustment, -12);
+  }
+
+  // Calculate final dynamic crowd percentage with variance, weather, and proximity
+  let finalCrowd = Math.round(baseCrowd + weatherAdjustment + (varianceFactor * 12) + proximityBonus);
   finalCrowd = Math.max(8, Math.min(96, finalCrowd));
 
   // Determine Level from Percentage
@@ -257,16 +327,6 @@ export function calculateLiveCongestion(
   } else if (peakType === 'lunch_gourmet') {
     trend = currentHour >= 11 && currentHour < 12.5 ? 'increasing' : currentHour >= 13.5 ? 'decreasing' : 'stable';
   }
-
-  const statusTextMap: Record<CongestionLevel, string> = {
-    smooth: uiT.statusSmooth,
-    moderate: uiT.statusModerate,
-    busy: uiT.statusBusy,
-  };
-
-  const timeString = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
-
-  const googleMapsTrafficUrl = generateGoogleMapsTrafficUrl(spotId, userCoords);
 
   return {
     level,

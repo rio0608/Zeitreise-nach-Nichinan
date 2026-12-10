@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Reservation } from '../types';
 import { DigitalTicketCard } from './DigitalTicketCard';
 import { storageService } from '../services/storageService';
@@ -61,14 +61,23 @@ export const TicketView: React.FC<TicketViewProps> = ({
         pm: res.paymentMethod,
         type: 'NICHINAN_TOURISM_DIGITAL_TICKET',
       }),
-      { width: 360, margin: 2, errorCorrectionLevel: 'M' }
+      {
+        width: 400,
+        margin: 3,
+        errorCorrectionLevel: 'M',
+        color: { dark: '#000000', light: '#ffffff' },
+      }
     ).then((url) => setFullscreenQrImg(url));
   };
 
-  const handleConfirmDelete = () => {
+  useEffect(() => {
+    void storageService.syncMyReservationsFromServer();
+  }, []);
+
+  const handleConfirmDelete = async () => {
     if (!confirmDeleteTarget) return;
     const deletedId = confirmDeleteTarget.id;
-    storageService.deleteReservation(deletedId);
+    await storageService.deleteReservationOnServer(deletedId);
     if (fullscreenQr?.id === deletedId) {
       setFullscreenQr(null);
     }

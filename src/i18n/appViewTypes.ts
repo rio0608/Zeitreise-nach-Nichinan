@@ -354,7 +354,9 @@ export interface AppViewTranslation {
       | 'course-nature-activity-refresh'
       | 'course-half-day-highlights',
       CuratedCourseTranslation
-    >;
+    > & {
+      'course-rainy-day-indoor'?: CuratedCourseTranslation;
+    };
     dynamic: {
       gpsStartPrefix: string; // "Near Current Location ({label})"
       transferFirst: string; // "From {start}, approx. {mins} min by {mode} ({dist} km)"

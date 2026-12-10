@@ -170,4 +170,7 @@ export interface ModelCourse {
   startLocationName: string;
   steps: CourseStep[];
   highlights: string[];
+  isRainyAdapted?: boolean;
+  weatherAdaptedNote?: string;
+  containsMarineOrExposed?: boolean;
 }
