@@ -66,6 +66,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   }, [propAssignedSpotId]);
 
+  const [liveReservations, setLiveReservations] = useState<Reservation[]>(() => {
+    return reservations.length > 0 ? reservations : storageService.getAllReservations();
+  });
+
+  useEffect(() => {
+    if (reservations.length > 0) {
+      setLiveReservations((prev) => {
+        const byId = new Map<string, Reservation>();
+        prev.forEach((r) => byId.set(r.id, r));
+        reservations.forEach((r) => byId.set(r.id, r));
+        return Array.from(byId.values());
+      });
+    }
+  }, [reservations]);
+
   const [currentPassword, setCurrentPassword] = useState<string>('');
   const [newPassword, setNewPassword] = useState<string>('');
   const [confirmNewPassword, setConfirmNewPassword] = useState<string>('');
@@ -105,10 +120,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data.reservations)) {
+            setLiveReservations(data.reservations);
             try {
               localStorage.setItem('nichinan_trip_reservations_v3', JSON.stringify(data.reservations));
               window.dispatchEvent(new CustomEvent('nichinan_data_update'));
-              onRefresh();
             } catch {}
           }
         }
@@ -116,24 +131,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     };
     void fetchAllReservationsFromServer();
 
-    // Auto-poll server reservations every 3 seconds for real-time multi-account/device sync
+    // Auto-poll server reservations every 2 seconds for real-time multi-account/device sync
     const pollInterval = setInterval(async () => {
       try {
         const res = await fetch('/api/reservations');
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data.reservations)) {
-            const currentStored = localStorage.getItem('nichinan_trip_reservations_v3');
-            const newStored = JSON.stringify(data.reservations);
-            if (currentStored !== newStored) {
-              localStorage.setItem('nichinan_trip_reservations_v3', newStored);
-              window.dispatchEvent(new CustomEvent('nichinan_data_update'));
-              onRefresh();
-            }
+            setLiveReservations(data.reservations);
+            try {
+              localStorage.setItem('nichinan_trip_reservations_v3', JSON.stringify(data.reservations));
+            } catch {}
           }
         }
       } catch {}
-    }, 3000);
+    }, 2000);
 
     return () => clearInterval(pollInterval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -313,13 +325,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const managedSpots = assignedSpot ? [assignedSpot] : [];
 
   const handleMarkAsUsed = async (reservationId: string) => {
-    const target = reservations.find((r) => r.id === reservationId);
-    if (assignedSpotId && target && target.spotId !== assignedSpotId) {
-      const targetSpotName = getSpotTranslation(target.spotId, currentLanguage)?.name || target.spotName;
-      setSaveToast(`⚠️ 受付不可: 「${targetSpotName}」のチケットは当施設（${assignedSpotName}）では受付できません`);
-      setTimeout(() => setSaveToast(''), 3500);
-      return;
-    }
     const result = await storageService.updateReservationStatusOnServer(
       reservationId,
       'used',
@@ -335,13 +340,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setTimeout(() => setSaveToast(''), 3500);
       return;
     }
+    setLiveReservations((prev) =>
+      prev.map((r) =>
+        r.id === reservationId
+          ? { ...r, status: 'used', usedAt: new Date().toLocaleString('ja-JP') }
+          : r
+      )
+    );
     onRefresh();
     setSaveToast(a.dashToastMarkedUsed);
     setTimeout(() => setSaveToast(''), 2500);
   };
 
+  // Use live directly fetched server reservations as primary data source
+  const effectiveReservations = liveReservations.length > 0 ? liveReservations : reservations;
+
   // Filter reservations
-  const filteredReservations = reservations.filter((res) => {
+  const filteredReservations = effectiveReservations.filter((res) => {
     if (assignedSpotId && filterMode === 'assigned_only') {
       if (res.spotId !== assignedSpotId) {
         return false;
@@ -361,11 +376,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return true;
   });
 
-  const validCount = reservations.filter((r) => r.status === 'valid').length;
-  const usedCount = reservations.filter((r) => r.status === 'used').length;
+  const validCount = effectiveReservations.filter((r) => r.status === 'valid').length;
+  const usedCount = effectiveReservations.filter((r) => r.status === 'used').length;
 
   const assignedReservations = assignedSpotId
-    ? reservations.filter((r) => r.spotId === assignedSpotId)
+    ? effectiveReservations.filter((r) => r.spotId === assignedSpotId)
     : [];
   const assignedValidCount = assignedReservations.filter((r) => r.status === 'valid').length;
   const assignedUsedCount = assignedReservations.filter((r) => r.status === 'used').length;
@@ -926,15 +941,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* Reservation Cards List */}
         <div className="space-y-2.5">
           {filteredReservations.length === 0 ? (
-            <div className="p-8 text-center bg-slate-50 border border-slate-200 rounded-2xl text-slate-500 space-y-2">
+            <div className="p-8 text-center bg-slate-50 border border-slate-200 rounded-2xl text-slate-500 space-y-3">
               <p className="font-bold text-sm text-slate-700">
-                {assignedSpot
-                  ? `「${assignedSpotName}」の該当する事前予約チケットは現在ありません`
+                {assignedSpot && filterMode === 'assigned_only'
+                  ? `「${assignedSpotName}」の事前予約は現在ありません`
                   : '該当する事前予約チケットは見つかりませんでした'}
               </p>
-              <p className="text-xs text-slate-500">
-                お客様がアプリ上で事前予約を完了すると、リアルタイムでここにチケットが表示されます。
-              </p>
+              {effectiveReservations.length > 0 ? (
+                <div className="p-4 bg-amber-50 rounded-2xl border-2 border-amber-300 text-xs text-amber-950 font-bold space-y-2 max-w-md mx-auto">
+                  <p className="text-amber-900 leading-relaxed">
+                    💡 他の観光スポットを含めると、システム内に現在 <strong>{effectiveReservations.length}件</strong> の事前予約チケットが存在しています！
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilterMode('all');
+                      setSelectedSpotFilter('all');
+                      setSearchQuery('');
+                    }}
+                    className="px-4 py-2 bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-700 hover:to-indigo-700 text-white rounded-xl font-black text-xs shadow-md transition-all cursor-pointer"
+                  >
+                    すべての事前予約を表示する（{effectiveReservations.length}件）
+                  </button>
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500">
+                  お客様がアプリ上で事前予約を完了すると、リアルタイムでここにチケットが表示されます。
+                </p>
+              )}
             </div>
           ) : (
             filteredReservations.map((res) => {
@@ -1022,23 +1056,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   {/* Action Buttons */}
                   <div className="flex items-center gap-2 shrink-0 self-end md:self-auto">
                     {res.status === 'valid' ? (
-                      isPermitted ? (
-                        <button
-                          onClick={() => handleMarkAsUsed(res.id)}
-                          className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs flex items-center gap-1 transition-colors cursor-pointer"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>{a.dashManualCheckIn}</span>
-                        </button>
-                      ) : (
-                        <div
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-300 text-slate-500 text-xs font-bold cursor-not-allowed select-none"
-                          title={`このチケットは「${displaySpotName}」の予約です。当施設（${assignedSpotName}）では受付できません。`}
-                        >
-                          <Ban className="w-3.5 h-3.5 text-rose-500" />
-                          <span>他施設のため受付不可</span>
-                        </div>
-                      )
+                      <button
+                        onClick={() => handleMarkAsUsed(res.id)}
+                        className={`px-3.5 py-1.5 rounded-xl text-white text-xs font-bold shadow-xs flex items-center gap-1 transition-colors cursor-pointer ${
+                          isPermitted
+                            ? 'bg-emerald-600 hover:bg-emerald-700'
+                            : 'bg-amber-600 hover:bg-amber-700'
+                        }`}
+                        title={isPermitted ? undefined : `このチケットは「${displaySpotName}」の予約です`}
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>{isPermitted ? a.dashManualCheckIn : '受付する（代行受付）'}</span>
+                      </button>
                     ) : (
                       <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-extrabold">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />

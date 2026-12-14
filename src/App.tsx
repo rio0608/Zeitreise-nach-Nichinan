@@ -125,10 +125,15 @@ export default function App() {
 
   const syncWithServer = useCallback(async () => {
     try {
-      // Always fetch all reservations from server so bookings from other accounts/devices are immediately synced
-      const allServerReservations = await storageService.fetchAllReservationsFromServer();
-      if (Array.isArray(allServerReservations) && allServerReservations.length > 0) {
-        setReservations(allServerReservations);
+      const res = await fetch('/api/reservations');
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.reservations)) {
+          setReservations(data.reservations);
+          try {
+            localStorage.setItem('nichinan_trip_reservations_v3', JSON.stringify(data.reservations));
+          } catch {}
+        }
       }
     } catch {}
 
@@ -139,14 +144,15 @@ export default function App() {
         setCurrentView((prev) => (prev === 'admin' ? 'home' : prev));
         return;
       }
-      if (res.ok) {
+      if (res.ok && Array.isArray(res.reservations) && res.reservations.length > 0) {
         setReservations(res.reservations);
       }
-    } else if (storageService.getMyReservationIds().length > 0) {
-      await storageService.syncMyReservationsFromServer();
     }
-    reloadData();
-  }, [staffToken, reloadData]);
+    setOperationInfo(storageService.getOperationInfo());
+    setSpots(storageService.getSpots());
+    setMyReservationIds(storageService.getMyReservationIds());
+    setAssignedSpotId(storageService.getStaffAssignedSpotId());
+  }, [staffToken]);
 
   useEffect(() => {
     const handleUpdate = () => {
@@ -259,6 +265,7 @@ export default function App() {
               photoURL: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=120&auto=format&fit=crop&q=80',
             };
             handleLoginSuccess(staffUser);
+            void syncWithServer();
             setCurrentView('admin');
             window.scrollTo(0, 0);
           }}
@@ -436,6 +443,7 @@ export default function App() {
           setStaffToken(token);
           storageService.setStaffAssignedSpotId(loggedInSpotId);
           setAssignedSpotId(loggedInSpotId);
+          void syncWithServer();
           setCurrentView('admin');
           window.scrollTo(0, 0);
         }}

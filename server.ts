@@ -361,9 +361,6 @@ const writeReservationsAtomic = (list: StoredReservation[]): void => {
 };
 
 const loadReservations = (): StoredReservation[] => {
-  if (reservationsCache) {
-    return reservationsCache;
-  }
   try {
     if (fs.existsSync(RESERVATIONS_FILE)) {
       const raw = fs.readFileSync(RESERVATIONS_FILE, 'utf8');
@@ -374,7 +371,10 @@ const loadReservations = (): StoredReservation[] => {
       }
     }
   } catch {
-    // fallback to initial seeds
+    // fallback to cache or initial
+  }
+  if (reservationsCache) {
+    return reservationsCache;
   }
   const initial = buildInitialSampleReservations();
   try {
