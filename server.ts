@@ -1306,7 +1306,7 @@ async function startServer() {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
     app.use((req, res) => {
-      if (req.path.startsWith('/api/')) {
+      if (req.path === '/api' || req.path.startsWith('/api/')) {
         res.status(404).json({ error: 'Not found' });
         return;
       }

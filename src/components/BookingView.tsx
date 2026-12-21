@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Reservation, SlotCategory, NichinanSpot } from '../types';
 import { storageService } from '../services/storageService';
-import { auth, signInWithRealGoogle } from '../lib/firebase';
+import { auth, signInWithRealGoogle, formatGoogleAuthError } from '../lib/firebase';
 import { createReservationInFirestore } from '../services/firestoreReservationService';
 import {
   Calendar,
@@ -771,11 +771,11 @@ export const BookingView: React.FC<BookingViewProps> = ({
           currentLanguage === 'ja'
             ? '全端末へ予約を同期するため、Googleアカウントでログインしてから確定してください。'
             : 'Please sign in with Google so your reservation syncs across all devices.';
-      } else if (code === 'auth/popup-blocked') {
-        msg =
-          currentLanguage === 'ja'
-            ? 'ポップアップがブロックされました。ブラウザのポップアップ許可をオンにして再度お試しください。'
-            : 'Pop-up was blocked. Please allow pop-ups in your browser and try again.';
+      } else if (code.startsWith('auth/')) {
+        const detail = formatGoogleAuthError(err, currentLanguage);
+        msg = detail.needsDomainAuth
+          ? `${detail.message} (${detail.code})`
+          : detail.message;
       } else if (err instanceof Error && err.message && !err.message.trim().startsWith('{')) {
         msg = err.message;
       }

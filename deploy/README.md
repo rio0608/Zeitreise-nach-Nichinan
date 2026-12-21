@@ -76,10 +76,10 @@ sudo bash deploy/setup.sh
 DNS が指定のパブリック IPv4 アドレスに向いていることを確認してから、アプリのインストール／ビルド、
 サービス起動、Nginx 設定、HTTPS 証明書の取得を行います。完了後、
 <https://zeitreise-nach-nichinan.duckdns.org> を開いて確認します。
-このスクリプトは `deploy/nginx-security-headers.conf` を Nginx に配置し、
-HSTS（初期値 `max-age=300`）、CSP、クリックジャッキング対策等を適用します。
+このスクリプトは `deploy/nginx-security.conf` を Nginx に配置し、
+HSTS、CSP、クリックジャッキング対策等を適用します。
 CSP を有効化した後はログイン、画像、QR カメラ、位置情報を動作確認してください。
-安定運用を確認したら `deploy/nginx-security-headers.conf` の HSTS を
+安定運用を確認したら `deploy/nginx-security.conf` の HSTS を
 `max-age=31536000` に延長します。設定は初回セットアップと `update.sh` の実行時に反映されます。
 
 ## アプリの更新

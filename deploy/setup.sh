@@ -100,7 +100,6 @@ cat > /etc/nginx/sites-available/nichinan-tourism <<NGINX
 server {
     listen 80;
     server_name ${DOMAIN};
-    server_tokens off;
     client_max_body_size 10m;
 
     location / {
@@ -111,6 +110,7 @@ server {
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_set_header Connection "";
+        proxy_hide_header X-Powered-By;
         proxy_buffering off;
         proxy_cache off;
         proxy_read_timeout 1h;
