@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
+import dns from 'node:dns/promises';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
@@ -543,10 +544,201 @@ const validateReservationPayload = (
   };
 };
 
+const BLOCKED_EMAIL_DOMAINS = new Set([
+  'example.com',
+  'example.org',
+  'example.net',
+  'example.jp',
+  'example.co.jp',
+  'test.com',
+  'test.jp',
+  'test.org',
+  'test.net',
+  'invalid',
+  'localhost',
+  'sample.com',
+  'dummy.com',
+  'fake.com',
+  'mailinator.com',
+  'guerrillamail.com',
+  'tempmail.com',
+  'temp-mail.org',
+  '10minutemail.com',
+  'yopmail.com',
+  'throwawaymail.com',
+  'fakeinbox.com',
+  'trashmail.com',
+  'sharklasers.com',
+  'getnada.com',
+  'dispostable.com',
+]);
+
+const BLOCKED_LOCAL_PARTS = new Set([
+  'test',
+  'testing',
+  'sample',
+  'dummy',
+  'fake',
+  'asdf',
+  'qwerty',
+  'none',
+  'null',
+  'user',
+  'example',
+]);
+
+const resolveMxWithTimeout = async (
+  domain: string,
+  timeoutMs: number = 4000
+): Promise<Array<{ exchange: string; priority: number }>> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      dns.resolveMx(domain),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          const err = new Error('DNS lookup timeout') as NodeJS.ErrnoException;
+          err.code = 'ETIMEOUT';
+          reject(err);
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+};
+
+// Simple in-memory rate limit for email domain verification
+const emailVerifyAttempts = new Map<string, { count: number; resetAt: number }>();
+const checkEmailVerifyRateLimit = (ip: string): boolean => {
+  const now = Date.now();
+  const entry = emailVerifyAttempts.get(ip);
+  if (!entry || entry.resetAt <= now) {
+    emailVerifyAttempts.set(ip, { count: 1, resetAt: now + 60_000 });
+    return true;
+  }
+  if (entry.count >= 30) {
+    return false;
+  }
+  entry.count += 1;
+  return true;
+};
+
 async function startServer() {
   loadReservations();
   const app = express();
   app.use(express.json({ limit: '64kb' }));
+
+  app.post('/api/auth/verify-email', async (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    if (!checkEmailVerifyRateLimit(clientIp)) {
+      res.status(429).json({
+        ok: false,
+        error: '確認回数が上限を超えました。少し待ってから再度お試しください。',
+      });
+      return;
+    }
+
+    const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+    if (!rawEmail || rawEmail.length > 254) {
+      res.status(400).json({
+        ok: false,
+        error: '有効なメールアドレスを入力してください。',
+      });
+      return;
+    }
+
+    const emailPattern = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$/;
+    if (!emailPattern.test(rawEmail)) {
+      res.status(400).json({
+        ok: false,
+        error: 'メールアドレスの形式が正しくありません（例: user@gmail.com）。',
+      });
+      return;
+    }
+
+    const lower = rawEmail.toLowerCase();
+    const atIdx = lower.lastIndexOf('@');
+    const localPart = lower.slice(0, atIdx);
+    const domain = lower.slice(atIdx + 1);
+    const tld = domain.split('.').pop() || '';
+
+    if (
+      localPart.length < 2 ||
+      localPart.includes('..') ||
+      localPart.startsWith('.') ||
+      localPart.endsWith('.')
+    ) {
+      res.status(400).json({
+        ok: false,
+        error: '実在する有効なメールアドレスを入力してください。',
+      });
+      return;
+    }
+
+    if (
+      BLOCKED_LOCAL_PARTS.has(localPart) ||
+      /^(.)\1{2,}$/.test(localPart)
+    ) {
+      res.status(400).json({
+        ok: false,
+        error: 'テスト用・仮のメールアドレスではログインできません。実際のアカウントを入力してください。',
+      });
+      return;
+    }
+
+    if (
+      !/^[a-z]{2,24}$/.test(tld) ||
+      tld === 'test' ||
+      tld === 'invalid' ||
+      tld === 'example' ||
+      tld === 'localhost' ||
+      BLOCKED_EMAIL_DOMAINS.has(domain)
+    ) {
+      res.status(400).json({
+        ok: false,
+        error: 'このドメイン（テスト用・使い捨て等）ではログインできません。実在するアカウントのメールアドレスを入力してください。',
+      });
+      return;
+    }
+
+    try {
+      const records = await resolveMxWithTimeout(domain);
+      const validMx = records.filter((r) => r.exchange && r.exchange.trim() !== '' && r.exchange !== '.');
+      if (validMx.length === 0) {
+        res.status(400).json({
+          ok: false,
+          error: `ドメイン「${domain}」には実在するメールサーバーが見つかりませんでした。正しいメールアドレスを入力してください。`,
+        });
+        return;
+      }
+
+      const isGoogleMailDomain = validMx.some((r) => {
+        const ex = r.exchange.toLowerCase();
+        return ex.includes('google.com') || ex.includes('googlemail.com');
+      });
+
+      res.json({
+        ok: true,
+        email: rawEmail,
+        domain,
+        isGoogleMailDomain,
+      });
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if (code === 'ENOTFOUND' || code === 'ENODATA' || code === 'SERVFAIL') {
+        res.status(400).json({
+          ok: false,
+          error: `ドメイン「${domain}」は存在しないかメールを受信できません。実際に存在するアカウントを入力してください。`,
+        });
+        return;
+      }
+      res.status(503).json({
+        ok: false,
+        error: 'メールサーバーの実在確認に失敗しました。通信環境を確認のうえ再度お試しください。',
+      });
+    }
+  });
 
   app.get('/api/reservations/stream', (req, res) => {
     res.setHeader('Content-Type', 'text/event-stream');

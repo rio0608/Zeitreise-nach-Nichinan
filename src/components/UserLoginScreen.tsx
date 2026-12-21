@@ -81,7 +81,7 @@ export const UserLoginScreen: React.FC<UserLoginScreenProps> = ({
     }
   };
 
-  const handleGoogleSignIn = (e: React.FormEvent) => {
+  const handleGoogleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage('');
 
@@ -108,22 +108,47 @@ export const UserLoginScreen: React.FC<UserLoginScreenProps> = ({
     }
 
     setIsSigningIn(true);
+    try {
+      const res = await fetch('/api/auth/verify-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: emailTrimmed }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
+        setErrorMessage(
+          data?.error ||
+            (currentLanguage === 'ja'
+              ? 'このメールアドレスは確認できませんでした。実在するアカウントを入力してください。'
+              : 'Could not verify this email address. Please enter an existing account.')
+        );
+        setIsSigningIn(false);
+        return;
+      }
+    } catch {
+      setErrorMessage(
+        currentLanguage === 'ja'
+          ? 'メールアドレスの実在確認に失敗しました。通信環境を確認のうえ再度お試しください。'
+          : 'Failed to verify email address. Please check your connection and try again.'
+      );
+      setIsSigningIn(false);
+      return;
+    }
+
     saveAccountProfile({
       name: nameTrimmed,
       email: emailTrimmed,
       photoURL: avatarUrl,
     });
 
-    setTimeout(() => {
-      const newUser: GoogleUser = {
-        uid: getStableAccountUid(emailTrimmed),
-        email: emailTrimmed,
-        name: nameTrimmed,
-        photoURL: avatarUrl,
-      };
-      setIsSigningIn(false);
-      onLoginSuccess(newUser);
-    }, 350);
+    const newUser: GoogleUser = {
+      uid: getStableAccountUid(emailTrimmed),
+      email: emailTrimmed,
+      name: nameTrimmed,
+      photoURL: avatarUrl,
+    };
+    setIsSigningIn(false);
+    onLoginSuccess(newUser);
   };
 
   return (
@@ -312,7 +337,7 @@ export const UserLoginScreen: React.FC<UserLoginScreenProps> = ({
               className="w-7 h-7"
             />
             <span className="text-base font-extrabold tracking-wide">
-              {isSigningIn ? 'ログインしています...' : 'このアカウントでログイン ✨'}
+              {isSigningIn ? 'メールアドレスを確認中...' : 'このアカウントでログイン ✨'}
             </span>
           </button>
         </form>
