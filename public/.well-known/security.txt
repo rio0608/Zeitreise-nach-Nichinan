@@ -1,0 +1,4 @@
+Contact: mailto:REPLACE_WITH_MONITORED_ADDRESS
+Expires: 2027-12-31T23:59:59Z
+Preferred-Languages: ja, en
+Canonical: https://zeitreise-nach-nichinan.duckdns.org/.well-known/security.txt
