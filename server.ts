@@ -667,6 +667,11 @@ const checkEmailVerifyRateLimit = (ip: string): boolean => {
 async function startServer() {
   loadReservations();
   const app = express();
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    next();
+  });
   app.use(express.json({ limit: '64kb' }));
 
   app.post('/api/auth/verify-email', async (req, res) => {
@@ -1304,17 +1309,12 @@ async function startServer() {
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
-    app.use((req, res, next) => {
-      if (req.path.startsWith('/api/')) {
+    app.use((req, res) => {
+      if (req.path === '/api' || req.path.startsWith('/api/')) {
         res.status(404).json({ error: 'Not found' });
         return;
       }
-      if (req.method !== 'GET') {
-        next();
-        return;
-      }
-      res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
-      res.sendFile(path.resolve(distDir, 'index.html'));
+      res.status(404).type('text/plain').send('Not Found');
     });
   }
 

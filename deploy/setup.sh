@@ -3,8 +3,8 @@ set -Eeuo pipefail
 
 APP_DIR="/opt/nichinan-tourism"
 SERVICE_USER="nichinan-tourism"
-DOMAIN="${DOMAIN:-nichinan-tourism.duckdns.org}"
-EXPECTED_IP="${EXPECTED_IP:-54.175.117.121}"
+DOMAIN="${DOMAIN:-tokimeguri-nichinan.duckdns.org}"
+EXPECTED_IP="${EXPECTED_IP:-44.223.130.226}"
 SOURCE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 
 if [[ "${EUID}" -ne 0 ]]; then
@@ -69,6 +69,9 @@ fi
 
 install -d -o "${SERVICE_USER}" -g "${SERVICE_USER}" -m 0750 "${APP_DIR}/.data"
 
+install -m 0644 "${SOURCE_DIR}/deploy/nginx-security.conf" \
+  /etc/nginx/conf.d/nichinan-security.conf
+
 cat > /etc/systemd/system/nichinan-tourism.service <<UNIT
 [Unit]
 Description=Nichinan Tourism web application
@@ -100,7 +103,6 @@ cat > /etc/nginx/sites-available/nichinan-tourism <<NGINX
 server {
     listen 80;
     server_name ${DOMAIN};
-    server_tokens off;
     client_max_body_size 10m;
 
     location / {
@@ -111,6 +113,7 @@ server {
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_set_header Connection "";
+        proxy_hide_header X-Powered-By;
         proxy_buffering off;
         proxy_cache off;
         proxy_read_timeout 1h;

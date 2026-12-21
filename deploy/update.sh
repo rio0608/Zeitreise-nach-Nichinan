@@ -39,6 +39,10 @@ else
   npm install --no-package-lock --include=dev --prefix "${APP_DIR}"
 fi
 npm run build --prefix "${APP_DIR}"
+install -m 0644 "${SOURCE_DIR}/deploy/nginx-security.conf" \
+  /etc/nginx/conf.d/nichinan-security.conf
+nginx -t
+systemctl reload nginx
 systemctl restart nichinan-tourism
 
 if ! systemctl is-active --quiet nichinan-tourism; then
