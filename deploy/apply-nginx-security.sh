@@ -17,6 +17,7 @@ fi
 
 install -D -m 0644 "$(dirname -- "${BASH_SOURCE[0]}")/nginx-security.conf" \
   /etc/nginx/conf.d/nichinan-security.conf
+rm -f /etc/nginx/conf.d/nichinan-security-headers.conf
 
 nginx -t
 systemctl reload nginx
