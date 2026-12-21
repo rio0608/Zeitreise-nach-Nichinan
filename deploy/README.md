@@ -7,14 +7,14 @@ HTTPS リバースプロキシとして使い、Node.js アプリはポート 30
 
 ## 作業前の準備
 
-- AWS Academy Learner Lab を開始し、Elastic IP `54.175.117.121` が割り当てられた
-  リージョンを使用します。EC2 インスタンスにこの Elastic IP を関連付けます。
+- AWS Academy Learner Lab を開始し、パブリック IPv4 アドレス `3.208.153.42` が割り当てられた
+  リージョンを使用します。EC2 インスタンスにこの IP アドレスを関連付けます。
 - Ubuntu Server 26.04 LTS（64-bit）を使います。インスタンスサイズは授業アカウント
   の制限に従ってください。インスタンス上でビルドするため、メモリは 2 GiB 以上を
   推奨します。セットアップ時に Node.js 22 系と npm 依存関係を導入します。
 - セキュリティグループのインバウンドルールは、SSH（22）を自分の IP だけに制限し、
   HTTP（80）と HTTPS（443）を全体に許可します。ポート 3000 は開放しません。
-- DuckDNS で `nichinan-tourism.duckdns.org` の IP を `54.175.117.121` に設定します。
+- DuckDNS で `zeitreise-nach-nichinan.duckdns.org` の IP を `3.208.153.42` に設定します。
   セットアップスクリプトは証明書取得前に DNS を確認します。
 - Let's Encrypt の更新通知に使うメールアドレスを用意します。
 
@@ -32,7 +32,7 @@ HTTPS リバースプロキシとして使い、Node.js アプリはポート 30
 Windows PowerShell から EC2 へ接続します（鍵ファイル名を置き換えてください）。
 
 ```powershell
-ssh -i "$HOME\Downloads\<key-file>.pem" ubuntu@54.175.117.121
+ssh -i "$HOME\Downloads\<key-file>.pem" ubuntu@3.208.153.42
 ```
 
 EC2 の SSH セッションで Git が使えることを確認します。
@@ -73,9 +73,14 @@ sudo bash deploy/setup.sh
 ```
 
 入力を求められたら Let's Encrypt 用メールアドレスを入力します（`sudo EMAIL="your@example.com" bash deploy/setup.sh` のように環境変数で事前指定することもできます）。
-DNS が指定の Elastic IP に向いていることを確認してから、アプリのインストール／ビルド、
+DNS が指定のパブリック IPv4 アドレスに向いていることを確認してから、アプリのインストール／ビルド、
 サービス起動、Nginx 設定、HTTPS 証明書の取得を行います。完了後、
-<https://nichinan-tourism.duckdns.org> を開いて確認します。
+<https://zeitreise-nach-nichinan.duckdns.org> を開いて確認します。
+このスクリプトは `deploy/nginx-security-headers.conf` を Nginx に配置し、
+HSTS（初期値 `max-age=300`）、CSP、クリックジャッキング対策等を適用します。
+CSP を有効化した後はログイン、画像、QR カメラ、位置情報を動作確認してください。
+安定運用を確認したら `deploy/nginx-security-headers.conf` の HSTS を
+`max-age=31536000` に延長します。設定は初回セットアップと `update.sh` の実行時に反映されます。
 
 ## アプリの更新
 
@@ -94,7 +99,7 @@ cd ~/nichinan-tourism && git pull --ff-only && sudo bash deploy/update.sh
 ```bash
 sudo systemctl status nichinan-tourism --no-pager
 sudo journalctl -u nichinan-tourism -n 100 --no-pager
-curl -fsS https://nichinan-tourism.duckdns.org/api/admin/status && echo
+curl -fsS https://zeitreise-nach-nichinan.duckdns.org/api/admin/status && echo
 ```
 
 ステータス API から JSON（`{"configured":...,"usingEnvPasscode":...}`）が返れば
@@ -115,4 +120,4 @@ sudo tar -C /opt/nichinan-tourism -czf "$HOME/nichinan-tourism-data-$(date +%F).
 
 実際のバックアップにするには、作成したアーカイブを EC2 外へコピーしてください。
 Learner Lab のセッション終了時にインスタンスが停止するとサイトも停止します。
-Lab 再開後、Elastic IP の関連付けが維持されていることを確認してください。
+Lab 再開後、パブリック IPv4 アドレスの関連付けが維持されていることを確認してください。

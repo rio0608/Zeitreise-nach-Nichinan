@@ -25,6 +25,8 @@ if [[ "${SOURCE_DIR}" != "${APP_DIR}" ]]; then
     "${SOURCE_DIR}/" "${APP_DIR}/"
 fi
 
+bash "${APP_DIR}/deploy/apply-nginx-security.sh"
+
 chown -R root:root "${APP_DIR}"
 install -d -o "${SERVICE_USER}" -g "${SERVICE_USER}" -m 0750 "${APP_DIR}/.data"
 chown -R "${SERVICE_USER}:${SERVICE_USER}" "${APP_DIR}/.data"

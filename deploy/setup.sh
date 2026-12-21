@@ -3,8 +3,8 @@ set -Eeuo pipefail
 
 APP_DIR="/opt/nichinan-tourism"
 SERVICE_USER="nichinan-tourism"
-DOMAIN="${DOMAIN:-nichinan-tourism.duckdns.org}"
-EXPECTED_IP="${EXPECTED_IP:-54.175.117.121}"
+DOMAIN="${DOMAIN:-zeitreise-nach-nichinan.duckdns.org}"
+EXPECTED_IP="${EXPECTED_IP:-3.208.153.42}"
 SOURCE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 
 if [[ "${EUID}" -ne 0 ]]; then
@@ -121,7 +121,6 @@ NGINX
 
 ln -sfn /etc/nginx/sites-available/nichinan-tourism /etc/nginx/sites-enabled/nichinan-tourism
 rm -f /etc/nginx/sites-enabled/default
-nginx -t
 
 chown -R root:root "${APP_DIR}"
 install -d -o "${SERVICE_USER}" -g "${SERVICE_USER}" -m 0750 "${APP_DIR}/.data"
@@ -134,7 +133,7 @@ fi
 systemctl daemon-reload
 systemctl enable nichinan-tourism
 systemctl enable --now nginx
-systemctl reload nginx
+bash "${SOURCE_DIR}/deploy/apply-nginx-security.sh"
 
 bash "${APP_DIR}/deploy/update.sh"
 
