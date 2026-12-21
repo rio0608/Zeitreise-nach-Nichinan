@@ -12,6 +12,7 @@ import { fetchSpotOperatingStatus } from '../services/operatingStatusService';
 import {
   BOOTSTRAPPED_ADMIN_EMAIL,
   signInWithRealGoogle,
+  formatGoogleAuthError,
 } from '../lib/firebase';
 import {
   updateReservationStatusInFirestore,
@@ -429,12 +430,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setSaveToast('Googleアカウントと連携しました。最新予約を同期中です…');
       setTimeout(() => setSaveToast(''), 3000);
     } catch (err) {
-      const code = (err as { code?: string })?.code || '';
-      if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+      const detail = formatGoogleAuthError(err, currentLanguage);
+      if (!detail.isCancelled) {
         setStaffSyncError(
-          code === 'auth/popup-blocked'
-            ? 'ポップアップがブロックされました。ブラウザのポップアップ許可をオンにして再度お試しください。'
-            : 'Googleログインに失敗しました。もう一度お試しください。'
+          detail.code && !detail.message.includes(detail.code)
+            ? `${detail.message} (${detail.code})`
+            : detail.message
         );
       }
     } finally {

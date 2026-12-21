@@ -1313,6 +1313,7 @@ async function startServer() {
         next();
         return;
       }
+      res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
       res.sendFile(path.resolve(distDir, 'index.html'));
     });
   }
