@@ -1,8 +1,26 @@
-import React, { useState } from 'react';
-import { ShieldCheck, Sparkles, User, LogIn, Lock, CheckCircle2, Ticket, MapPin, Heart, Sun } from 'lucide-react';
+import React, { useState, useRef } from 'react';
+import {
+  ShieldCheck,
+  Sparkles,
+  CheckCircle2,
+  Ticket,
+  MapPin,
+  Heart,
+  Sun,
+  Camera,
+  RotateCcw,
+  AlertCircle,
+} from 'lucide-react';
 import { Language, UI_TRANSLATIONS } from '../i18n/translations';
-import { getAppViewT } from '../i18n/appViewTranslations';
 import { GoogleUser } from '../types';
+import { AccountAvatar } from './AccountAvatar';
+import {
+  readLastSavedProfile,
+  readSavedProfileForEmail,
+  saveAccountProfile,
+  getStableAccountUid,
+  resizeImageFileToAvatarDataUrl,
+} from '../utils/accountAvatar';
 import nichinanMascotIcon from '../assets/images/nichinan_yuruchara_icon_1794187068875.jpg';
 
 interface UserLoginScreenProps {
@@ -16,92 +34,96 @@ export const UserLoginScreen: React.FC<UserLoginScreenProps> = ({
   onOpenAdminModal,
   currentLanguage = 'ja',
 }) => {
+  const initialSaved = readLastSavedProfile();
   const [isSigningIn, setIsSigningIn] = useState<boolean>(false);
-
-  // Remembered profile from localStorage if available (2nd time onwards), otherwise empty for first time
-  const [mockEmail, setMockEmail] = useState<string>(() => {
-    try {
-      const saved = localStorage.getItem('nichinan_saved_login_profile');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed?.email) return parsed.email;
-      }
-    } catch {}
-    return '';
-  });
-
-  const [mockName, setMockName] = useState<string>(() => {
-    try {
-      const saved = localStorage.getItem('nichinan_saved_login_profile');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed?.name) return parsed.name;
-      }
-    } catch {}
-    return '';
-  });
+  const [errorMessage, setErrorMessage] = useState<string>('');
+  const [accountEmail, setAccountEmail] = useState<string>(initialSaved?.email || '');
+  const [accountName, setAccountName] = useState<string>(initialSaved?.name || '');
+  const [avatarUrl, setAvatarUrl] = useState<string>(initialSaved?.photoURL || '');
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const t = UI_TRANSLATIONS[currentLanguage] || UI_TRANSLATIONS.ja;
-  const av = getAppViewT(currentLanguage);
+
+  const handleEmailChange = (nextEmail: string) => {
+    setAccountEmail(nextEmail);
+    setErrorMessage('');
+    const matched = readSavedProfileForEmail(nextEmail);
+    if (matched) {
+      if (!accountName.trim() || accountName === initialSaved?.name) {
+        setAccountName(matched.name);
+      }
+      setAvatarUrl(matched.photoURL || '');
+    }
+  };
+
+  const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setErrorMessage(
+        currentLanguage === 'ja'
+          ? '画像ファイル（PNG / JPG など）を選択してください。'
+          : 'Please choose an image file (PNG, JPG, etc.).'
+      );
+      return;
+    }
+    try {
+      const dataUrl = await resizeImageFileToAvatarDataUrl(file, 128);
+      setAvatarUrl(dataUrl);
+      setErrorMessage('');
+    } catch {
+      setErrorMessage(
+        currentLanguage === 'ja'
+          ? '画像の読み込みに失敗しました。別の画像でお試しください。'
+          : 'Failed to load image. Please try another file.'
+      );
+    }
+  };
 
   const handleGoogleSignIn = (e: React.FormEvent) => {
     e.preventDefault();
-    const emailTrimmed = mockEmail.trim();
-    const nameTrimmed = mockName.trim();
+    setErrorMessage('');
+
+    const emailTrimmed = accountEmail.trim();
+    const nameTrimmed = accountName.trim();
 
     if (!nameTrimmed || !emailTrimmed) {
-      alert(
+      setErrorMessage(
         currentLanguage === 'ja'
-          ? 'お名前とGoogleメールアドレスを入力してください。'
-          : 'Please enter your name and Google email address.'
+          ? 'お名前とメールアドレスを入力してください。'
+          : 'Please enter your name and email address.'
       );
       return;
     }
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(emailTrimmed)) {
-      alert(
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+    if (!emailRegex.test(emailTrimmed) || emailTrimmed.length < 6) {
+      setErrorMessage(
         currentLanguage === 'ja'
-          ? '有効なGoogleアカウントのメールアドレス（例: user@gmail.com）を入力してください。'
-          : 'Please enter a valid Google email address (e.g. user@gmail.com).'
-      );
-      return;
-    }
-
-    const lowerEmail = emailTrimmed.toLowerCase();
-    if (
-      lowerEmail === 'test' ||
-      lowerEmail === 'abc' ||
-      lowerEmail === '123' ||
-      lowerEmail.length < 5 ||
-      !lowerEmail.includes('.')
-    ) {
-      alert(
-        currentLanguage === 'ja'
-          ? '実際に存在している有効なGoogleアカウント（@gmail.com等）のメールアドレスを入力してください。'
-          : 'Please enter a valid existing Google account email address.'
+          ? '有効なメールアドレス（例: user@gmail.com）を入力してください。'
+          : 'Please enter a valid email address (e.g. user@gmail.com).'
       );
       return;
     }
 
     setIsSigningIn(true);
-    try {
-      localStorage.setItem(
-        'nichinan_saved_login_profile',
-        JSON.stringify({ name: mockName.trim(), email: mockEmail.trim() })
-      );
-    } catch {}
+    saveAccountProfile({
+      name: nameTrimmed,
+      email: emailTrimmed,
+      photoURL: avatarUrl,
+    });
 
     setTimeout(() => {
       const newUser: GoogleUser = {
-        uid: `google_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-        email: mockEmail.trim(),
-        name: mockName.trim(),
-        photoURL: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80',
+        uid: getStableAccountUid(emailTrimmed),
+        email: emailTrimmed,
+        name: nameTrimmed,
+        photoURL: avatarUrl,
       };
       setIsSigningIn(false);
       onLoginSuccess(newUser);
-    }, 600);
+    }, 350);
   };
 
   return (
@@ -150,7 +172,7 @@ export const UserLoginScreen: React.FC<UserLoginScreenProps> = ({
             <p className="text-xs text-amber-900/80 font-bold mt-1.5 leading-relaxed">
               {currentLanguage === 'ja'
                 ? 'はじめての方もお気軽に！お名前とメールアドレスで\n事前予約やモデルコースをいつでも楽しめます♪'
-                : 'Welcome to Nichinan! Sign in with your name & Google email to start your journey.'}
+                : 'Welcome to Nichinan! Sign in with your name & email to start your journey.'}
             </p>
           </div>
         </div>
@@ -180,8 +202,70 @@ export const UserLoginScreen: React.FC<UserLoginScreenProps> = ({
           </div>
         </div>
 
-        {/* Google Sign In / Input Form */}
+        {/* Account Preview + Input Form */}
         <form onSubmit={handleGoogleSignIn} className="space-y-3.5 text-left pt-1">
+          {/* Live account icon preview & custom upload */}
+          <div className="flex items-center gap-3 p-3 rounded-2xl bg-amber-50/80 border border-amber-200">
+            <div className="relative shrink-0">
+              <AccountAvatar
+                name={accountName}
+                email={accountEmail}
+                photoURL={avatarUrl}
+                className="w-12 h-12 shadow-sm ring-2 ring-amber-200"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-amber-500 hover:bg-amber-600 text-white border-2 border-white flex items-center justify-center shadow-xs cursor-pointer transition-colors"
+                title="アイコン画像を選択"
+                aria-label="アイコン画像を選択"
+              >
+                <Camera className="w-3 h-3" />
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleAvatarFileChange}
+                className="hidden"
+              />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-black text-slate-900 truncate">
+                {accountName.trim() || 'お名前を入力してください'}
+              </div>
+              <div className="text-[11px] font-medium text-amber-900/75 truncate">
+                {accountEmail.trim() || 'ログイン後に表示されるアカウント'}
+              </div>
+              <div className="flex items-center gap-2 mt-1">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="text-[10px] font-bold text-orange-700 hover:underline cursor-pointer"
+                >
+                  アイコン画像を設定
+                </button>
+                {avatarUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setAvatarUrl('')}
+                    className="text-[10px] font-bold text-slate-500 hover:text-slate-800 flex items-center gap-0.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-2.5 h-2.5" />
+                    <span>イニシャルに戻す</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {errorMessage && (
+            <div className="flex items-start gap-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{errorMessage}</span>
+            </div>
+          )}
+
           <div>
             <label className="text-xs font-black text-slate-800 flex items-center justify-between mb-1">
               <span>お名前（表示名）</span>
@@ -190,8 +274,11 @@ export const UserLoginScreen: React.FC<UserLoginScreenProps> = ({
             <input
               type="text"
               required
-              value={mockName}
-              onChange={(e) => setMockName(e.target.value)}
+              value={accountName}
+              onChange={(e) => {
+                setAccountName(e.target.value);
+                setErrorMessage('');
+              }}
               className="w-full px-4 py-2.5 rounded-2xl bg-amber-50/60 border-2 border-amber-200 text-sm font-bold text-slate-900 placeholder:text-amber-800/40 focus:outline-none focus:ring-3 focus:ring-amber-400/40 focus:bg-white focus:border-amber-400 transition-all shadow-inner"
               placeholder={currentLanguage === 'ja' ? '例：日南 太郎' : 'e.g. Taro Nichinan'}
             />
@@ -199,14 +286,14 @@ export const UserLoginScreen: React.FC<UserLoginScreenProps> = ({
 
           <div>
             <label className="text-xs font-black text-slate-800 flex items-center justify-between mb-1">
-              <span>Googleメールアドレス</span>
+              <span>メールアドレス</span>
               <span className="text-[10px] bg-rose-100 text-rose-700 px-1.5 py-0.2 rounded font-bold">必須</span>
             </label>
             <input
               type="email"
               required
-              value={mockEmail}
-              onChange={(e) => setMockEmail(e.target.value)}
+              value={accountEmail}
+              onChange={(e) => handleEmailChange(e.target.value)}
               className="w-full px-4 py-2.5 rounded-2xl bg-amber-50/60 border-2 border-amber-200 text-sm font-bold text-slate-900 placeholder:text-amber-800/40 focus:outline-none focus:ring-3 focus:ring-amber-400/40 focus:bg-white focus:border-amber-400 transition-all shadow-inner"
               placeholder={currentLanguage === 'ja' ? '例：user@gmail.com' : 'e.g. user@gmail.com'}
             />
@@ -218,28 +305,14 @@ export const UserLoginScreen: React.FC<UserLoginScreenProps> = ({
             disabled={isSigningIn}
             className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-400 hover:from-amber-500 hover:via-yellow-500 hover:to-orange-500 text-slate-950 font-black text-sm shadow-xl shadow-amber-400/30 transition-all flex items-center justify-center gap-3 cursor-pointer group active:scale-95 disabled:opacity-70 mt-2 border-2 border-white ring-2 ring-amber-300/80"
           >
-            <div className="w-7 h-7 rounded-full bg-white flex items-center justify-center shadow-xs shrink-0">
-              <svg className="w-4 h-4" viewBox="0 0 24 24">
-                <path
-                  fill="#4285F4"
-                  d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.95H1.19v3.15C3.17 21.36 7.23 24 12 24z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M5.28 14.25c-.25-.72-.38-1.5-.38-2.25s.13-1.53.38-2.25V6.6H1.19C.43 8.13 0 9.87 0 12s.43 3.87 1.19 5.4l4.09-3.15z"
-                />
-                <path
-                  fill="#EA4335"
-                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.23 0 3.17 2.64 1.19 6.6l4.09 3.15c.95-2.84 3.6-4.95 6.72-4.95z"
-                />
-              </svg>
-            </div>
+            <AccountAvatar
+              name={accountName}
+              email={accountEmail}
+              photoURL={avatarUrl}
+              className="w-7 h-7"
+            />
             <span className="text-base font-extrabold tracking-wide">
-              {isSigningIn ? 'ログインしています...' : 'Googleアカウントでログイン ✨'}
+              {isSigningIn ? 'ログインしています...' : 'このアカウントでログイン ✨'}
             </span>
           </button>
         </form>

@@ -13,8 +13,11 @@ import {
   Check,
   X,
   LogOut,
-  User as UserIcon,
+  Camera,
+  RotateCcw,
 } from 'lucide-react';
+import { AccountAvatar } from './AccountAvatar';
+import { resizeImageFileToAvatarDataUrl, saveAccountProfile } from '../utils/accountAvatar';
 import nichinanMascotIcon from '../assets/images/nichinan_yuruchara_icon_1794187068875.jpg';
 
 interface HeaderProps {
@@ -32,6 +35,7 @@ interface HeaderProps {
   onSetLanguage: (lang: Language) => void;
   currentUser?: GoogleUser | null;
   onLogout?: () => void;
+  onUpdateUser?: (user: GoogleUser) => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -48,13 +52,17 @@ export const Header: React.FC<HeaderProps> = ({
   onSetLanguage,
   currentUser,
   onLogout,
+  onUpdateUser,
 }) => {
   const t = UI_TRANSLATIONS[currentLanguage] || UI_TRANSLATIONS.ja;
   const av = getAppViewT(currentLanguage);
   const [isLangMenuOpen, setIsLangMenuOpen] = useState<boolean>(false);
   const [langSearchQuery, setLangSearchQuery] = useState<string>('');
+  const [isAccountMenuOpen, setIsAccountMenuOpen] = useState<boolean>(false);
   const langMenuRef = useRef<HTMLDivElement>(null);
   const langInputRef = useRef<HTMLInputElement>(null);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
+  const accountFileInputRef = useRef<HTMLInputElement>(null);
 
   const isPrimaryLang =
     currentLanguage === 'ja' || currentLanguage === 'en' || currentLanguage === 'zh';
@@ -99,6 +107,60 @@ export const Header: React.FC<HeaderProps> = ({
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [isLangMenuOpen]);
+
+  useEffect(() => {
+    if (!isAccountMenuOpen) return;
+
+    const handleClickOutside = (e: MouseEvent) => {
+      if (accountMenuRef.current && !accountMenuRef.current.contains(e.target as Node)) {
+        setIsAccountMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsAccountMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isAccountMenuOpen]);
+
+  const handleHeaderAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !currentUser || !file.type.startsWith('image/')) return;
+    try {
+      const dataUrl = await resizeImageFileToAvatarDataUrl(file, 128);
+      const updatedUser: GoogleUser = { ...currentUser, photoURL: dataUrl };
+      if (!currentUser.isStaff) {
+        saveAccountProfile({
+          name: updatedUser.name,
+          email: updatedUser.email,
+          photoURL: dataUrl,
+        });
+      }
+      onUpdateUser?.(updatedUser);
+    } catch {}
+  };
+
+  const handleResetAvatar = () => {
+    if (!currentUser) return;
+    const updatedUser: GoogleUser = { ...currentUser, photoURL: '' };
+    if (!currentUser.isStaff) {
+      saveAccountProfile({
+        name: updatedUser.name,
+        email: updatedUser.email,
+        photoURL: '',
+      });
+    }
+    onUpdateUser?.(updatedUser);
+  };
 
   return (
     <header
@@ -372,24 +434,113 @@ export const Header: React.FC<HeaderProps> = ({
 
 
 
-              {/* Logged in Google User Profile Badge */}
+              {/* Logged in Account Profile Badge & Popover */}
               {currentUser && (
-                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/90 border border-amber-300 text-xs text-slate-800 shadow-2xs">
-                  <img
-                    src={currentUser.photoURL}
-                    alt={currentUser.name}
-                    className="w-5 h-5 rounded-full object-cover border border-amber-300 shrink-0"
-                  />
-                  <span className="font-bold truncate max-w-[90px] sm:max-w-[120px]">{currentUser.name}</span>
-                  {onLogout && (
-                    <button
-                      type="button"
-                      onClick={onLogout}
-                      className="p-1 rounded-full hover:bg-amber-100 text-slate-600 hover:text-slate-900 cursor-pointer"
-                      title="ログアウト"
+                <div ref={accountMenuRef} className="relative flex items-center gap-1">
+                  <button
+                    id="btn-header-account"
+                    type="button"
+                    onClick={() => setIsAccountMenuOpen((prev) => !prev)}
+                    aria-expanded={isAccountMenuOpen}
+                    aria-haspopup="menu"
+                    className="flex items-center gap-1.5 pl-1.5 pr-2 py-1 rounded-full bg-white/95 hover:bg-amber-50 border border-amber-300 text-xs text-slate-800 shadow-2xs cursor-pointer transition-colors"
+                    title={`${currentUser.name} (${currentUser.email})`}
+                  >
+                    <AccountAvatar
+                      name={currentUser.name}
+                      email={currentUser.email}
+                      photoURL={currentUser.photoURL}
+                      isStaff={currentUser.isStaff}
+                      className="w-5 h-5"
+                    />
+                    <span className="font-bold truncate max-w-[90px] sm:max-w-[120px]">{currentUser.name}</span>
+                    <ChevronDown
+                      className={`w-3 h-3 text-slate-500 shrink-0 transition-transform ${
+                        isAccountMenuOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {isAccountMenuOpen && (
+                    <div
+                      className="absolute right-0 top-full mt-2 w-68 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-white border border-amber-200 shadow-2xl z-50 p-3.5 text-slate-900 space-y-3"
+                      role="menu"
                     >
-                      <LogOut className="w-3.5 h-3.5" />
-                    </button>
+                      <div className="flex items-center gap-3 pb-3 border-b border-amber-100">
+                        <div className="relative shrink-0">
+                          <AccountAvatar
+                            name={currentUser.name}
+                            email={currentUser.email}
+                            photoURL={currentUser.photoURL}
+                            isStaff={currentUser.isStaff}
+                            className="w-11 h-11 ring-2 ring-amber-200"
+                          />
+                          {!currentUser.isStaff && (
+                            <button
+                              type="button"
+                              onClick={() => accountFileInputRef.current?.click()}
+                              className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-amber-500 hover:bg-amber-600 text-white border-2 border-white flex items-center justify-center shadow-xs cursor-pointer"
+                              title="アイコンを変更"
+                              aria-label="アイコンを変更"
+                            >
+                              <Camera className="w-2.5 h-2.5" />
+                            </button>
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-black text-slate-900 truncate">
+                            {currentUser.name}
+                          </div>
+                          <div className="text-[11px] font-medium text-slate-500 truncate">
+                            {currentUser.email}
+                          </div>
+                        </div>
+                      </div>
+
+                      {!currentUser.isStaff && (
+                        <div className="space-y-1.5">
+                          <input
+                            ref={accountFileInputRef}
+                            type="file"
+                            accept="image/*"
+                            onChange={handleHeaderAvatarUpload}
+                            className="hidden"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => accountFileInputRef.current?.click()}
+                            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-950 text-xs font-bold cursor-pointer transition-colors"
+                          >
+                            <Camera className="w-3.5 h-3.5 text-orange-600" />
+                            <span>アカウントアイコンを変更</span>
+                          </button>
+                          {currentUser.photoURL && (
+                            <button
+                              type="button"
+                              onClick={handleResetAvatar}
+                              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer transition-colors"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+                              <span>イニシャルアイコンに戻す</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {onLogout && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsAccountMenuOpen(false);
+                            onLogout();
+                          }}
+                          className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-800 text-xs font-bold cursor-pointer transition-colors"
+                        >
+                          <LogOut className="w-3.5 h-3.5" />
+                          <span>ログアウト</span>
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               )}

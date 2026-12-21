@@ -18,6 +18,7 @@ import { CoursePlanView } from './components/CoursePlanView';
 import { UserLoginScreen } from './components/UserLoginScreen';
 import { Language, isSupportedLanguage, UI_TRANSLATIONS } from './i18n/translations';
 import { getAppViewT } from './i18n/appViewTranslations';
+import { sanitizeUserAvatar } from './utils/accountAvatar';
 import { Palmtree, MapPin, HelpCircle } from 'lucide-react';
 import nichinanMascotIcon from './assets/images/nichinan_yuruchara_icon_1794187068875.jpg';
 
@@ -50,15 +51,31 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<GoogleUser | null>(() => {
     try {
       const saved = localStorage.getItem('nichinan_google_user');
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved) as GoogleUser;
+        const cleaned = sanitizeUserAvatar(parsed);
+        if (cleaned.photoURL !== parsed.photoURL) {
+          localStorage.setItem('nichinan_google_user', JSON.stringify(cleaned));
+        }
+        return cleaned;
+      }
     } catch {}
     return null;
   });
 
   const handleLoginSuccess = (user: GoogleUser) => {
-    setCurrentUser(user);
+    const cleaned = sanitizeUserAvatar(user);
+    setCurrentUser(cleaned);
     try {
-      localStorage.setItem('nichinan_google_user', JSON.stringify(user));
+      localStorage.setItem('nichinan_google_user', JSON.stringify(cleaned));
+    } catch {}
+  };
+
+  const handleUpdateUser = (user: GoogleUser) => {
+    const cleaned = sanitizeUserAvatar(user);
+    setCurrentUser(cleaned);
+    try {
+      localStorage.setItem('nichinan_google_user', JSON.stringify(cleaned));
     } catch {}
   };
 
@@ -262,7 +279,8 @@ export default function App() {
               uid: `staff_${loggedInSpotId}`,
               email: `staff_${loggedInSpotId}@nichinan.staff`,
               name: `施設スタッフ (${spots.find((s) => s.id === loggedInSpotId)?.name || 'スタッフ'})`,
-              photoURL: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=120&auto=format&fit=crop&q=80',
+              photoURL: '',
+              isStaff: true,
             };
             handleLoginSuccess(staffUser);
             void syncWithServer();
@@ -317,6 +335,7 @@ export default function App() {
         onSetLanguage={handleSetLanguage}
         currentUser={currentUser}
         onLogout={handleLogout}
+        onUpdateUser={handleUpdateUser}
       />
 
       {/* Main Container */}

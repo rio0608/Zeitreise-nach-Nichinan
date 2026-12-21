@@ -179,6 +179,7 @@ export interface GoogleUser {
   uid: string;
   email: string;
   name: string;
-  photoURL: string;
+  photoURL?: string;
+  isStaff?: boolean;
 }
 
