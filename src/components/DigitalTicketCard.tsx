@@ -111,6 +111,9 @@ export const DigitalTicketCard: React.FC<DigitalTicketCardProps> = ({
             {isUsed ? av.ticket.statusUsed : av.ticket.statusValid}
           </span>
           <div className="text-[10px] font-mono mt-1 opacity-90">{reservation.ticketNumber}</div>
+          {reservation.ownerUid && (
+            <div className="text-[9px] font-bold mt-0.5 opacity-90">☁ クラウド同期済</div>
+          )}
         </div>
       </div>
 

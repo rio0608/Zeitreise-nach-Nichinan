@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Reservation, SlotCategory, NichinanSpot } from '../types';
 import { storageService } from '../services/storageService';
-import { auth } from '../lib/firebase';
+import { auth, signInWithRealGoogle } from '../lib/firebase';
 import { createReservationInFirestore } from '../services/firestoreReservationService';
 import {
   Calendar,
@@ -712,7 +712,16 @@ export const BookingView: React.FC<BookingViewProps> = ({
     setIsProcessing(true);
 
     try {
-      const uniqueId = `NCN-${selectedDate.replace(/-/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
+      let activeAuthUser = auth.currentUser;
+      if (!activeAuthUser) {
+        activeAuthUser = await signInWithRealGoogle();
+      }
+
+      const randomHex =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID().replace(/-/g, '').slice(0, 12)
+          : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+      const uniqueId = `NCN-${selectedDate.replace(/-/g, '')}-${randomHex}`;
       let bookedAtStr = new Date().toLocaleString('ja-JP');
       try {
         bookedAtStr = new Date().toLocaleString(currentLanguage || 'ja-JP');
@@ -741,28 +750,35 @@ export const BookingView: React.FC<BookingViewProps> = ({
         bookedAt: bookedAtStr,
       };
 
-      let savedReservation: Reservation = newReservation;
-      if (auth.currentUser) {
-        const fsSaved = await createReservationInFirestore(newReservation, auth.currentUser);
-        savedReservation = fsSaved;
-        storageService.addReservation(fsSaved);
-        // Best-effort mirror to local Express server so legacy endpoints stay consistent
-        void storageService
-          .createReservationOnServer({ ...fsSaved, preserveId: true } as Reservation & {
-            preserveId?: boolean;
-          })
-          .catch(() => {});
-      } else {
-        savedReservation = await storageService.createReservationOnServer(newReservation);
-      }
-      onBookingCompleted(savedReservation);
+      const fsSaved = await createReservationInFirestore(newReservation, activeAuthUser);
+      storageService.addReservation(fsSaved);
+      // Best-effort mirror to local Express server so legacy endpoints stay consistent
+      void storageService
+        .createReservationOnServer({ ...fsSaved, preserveId: true } as Reservation & {
+          preserveId?: boolean;
+        })
+        .catch(() => {});
+      onBookingCompleted(fsSaved);
     } catch (err) {
-      const msg =
-        err instanceof Error && err.message
-          ? err.message
-          : currentLanguage === 'ja'
-          ? '予約の送信に失敗しました。通信環境をご確認のうえ再度お試しください。'
-          : 'Failed to submit reservation. Please check your connection and try again.';
+      const code = (err as { code?: string })?.code || '';
+      let msg =
+        currentLanguage === 'ja'
+          ? '予約のクラウド保存に失敗しました。通信環境をご確認のうえ再度お試しください。'
+          : 'Failed to save reservation to the cloud. Please check your connection and try again.';
+
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        msg =
+          currentLanguage === 'ja'
+            ? '全端末へ予約を同期するため、Googleアカウントでログインしてから確定してください。'
+            : 'Please sign in with Google so your reservation syncs across all devices.';
+      } else if (code === 'auth/popup-blocked') {
+        msg =
+          currentLanguage === 'ja'
+            ? 'ポップアップがブロックされました。ブラウザのポップアップ許可をオンにして再度お試しください。'
+            : 'Pop-up was blocked. Please allow pop-ups in your browser and try again.';
+      } else if (err instanceof Error && err.message && !err.message.trim().startsWith('{')) {
+        msg = err.message;
+      }
       setFormError(msg);
     } finally {
       setIsProcessing(false);
@@ -1993,6 +2009,17 @@ export const BookingView: React.FC<BookingViewProps> = ({
                 </button>
               </div>
             </div>
+
+            {!auth.currentUser && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs font-bold text-amber-950 flex items-start gap-2">
+                <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <span>
+                  {currentLanguage === 'ja'
+                    ? '現在スタッフ専用モードのため、予約を全端末・受付管理へリアルタイム反映させるには「確定」時にGoogleアカウントでのログインが必要です。'
+                    : 'Please sign in with Google when confirming so this reservation syncs across all devices.'}
+                </span>
+              </div>
+            )}
 
             {formError && (
               <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">

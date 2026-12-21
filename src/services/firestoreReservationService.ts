@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocsFromServer,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -208,8 +209,13 @@ export const subscribeMyReservations = (
   return onSnapshot(
     q,
     (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as FirestoreReservation);
-      list.sort((a, b) => (b.date + b.bookedAt).localeCompare(a.date + a.bookedAt));
+      const list = snapshot.docs.map((d) => ({
+        ...(d.data() as FirestoreReservation),
+        id: (d.data() as FirestoreReservation)?.id || d.id,
+      }));
+      list.sort((a, b) =>
+        `${b.date || ''}${b.bookedAt || ''}`.localeCompare(`${a.date || ''}${a.bookedAt || ''}`)
+      );
       onData(list);
     },
     (error) => {
@@ -228,12 +234,17 @@ export const subscribeAllReservationsForAdmin = (
   onError?: (err: unknown) => void
 ): Unsubscribe => {
   const path = 'reservations';
-  const q = query(collection(db, path), limit(200));
+  const q = query(collection(db, path), limit(500));
   return onSnapshot(
     q,
     (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as FirestoreReservation);
-      list.sort((a, b) => (b.date + b.bookedAt).localeCompare(a.date + a.bookedAt));
+      const list = snapshot.docs.map((d) => ({
+        ...(d.data() as FirestoreReservation),
+        id: (d.data() as FirestoreReservation)?.id || d.id,
+      }));
+      list.sort((a, b) =>
+        `${b.date || ''}${b.bookedAt || ''}`.localeCompare(`${a.date || ''}${a.bookedAt || ''}`)
+      );
       onData(list);
     },
     (error) => {
@@ -245,6 +256,50 @@ export const subscribeAllReservationsForAdmin = (
       }
     }
   );
+};
+
+export const fetchMyReservationsFromServer = async (
+  uid: string
+): Promise<FirestoreReservation[]> => {
+  const path = 'reservations';
+  const q = query(
+    collection(db, path),
+    where('ownerUid', '==', uid),
+    limit(100)
+  );
+  try {
+    const snapshot = await getDocsFromServer(q);
+    const list = snapshot.docs.map((d) => ({
+      ...(d.data() as FirestoreReservation),
+      id: (d.data() as FirestoreReservation)?.id || d.id,
+    }));
+    list.sort((a, b) =>
+      `${b.date || ''}${b.bookedAt || ''}`.localeCompare(`${a.date || ''}${a.bookedAt || ''}`)
+    );
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+};
+
+export const fetchAllReservationsForAdminFromServer = async (): Promise<
+  FirestoreReservation[]
+> => {
+  const path = 'reservations';
+  const q = query(collection(db, path), limit(500));
+  try {
+    const snapshot = await getDocsFromServer(q);
+    const list = snapshot.docs.map((d) => ({
+      ...(d.data() as FirestoreReservation),
+      id: (d.data() as FirestoreReservation)?.id || d.id,
+    }));
+    list.sort((a, b) =>
+      `${b.date || ''}${b.bookedAt || ''}`.localeCompare(`${a.date || ''}${a.bookedAt || ''}`)
+    );
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
 };
 
 export const updateReservationStatusInFirestore = async (
@@ -283,26 +338,39 @@ export const deleteReservationInFirestore = async (reservationId: string): Promi
   }
 };
 
-export const upsertLegacyReservationToFirestore = async (
+export const upsertLegacyReservationToFirestoreDetailed = async (
   reservation: Reservation,
   authUser: User
-): Promise<boolean> => {
+): Promise<{ ok: boolean; created: boolean; error?: string }> => {
   const safeId = sanitizeDocId(reservation.id);
-  if (!safeId) return false;
+  if (!safeId) {
+    return { ok: false, created: false, error: '予約IDが無効です' };
+  }
   try {
     const ref = doc(db, 'reservations', safeId);
     const snap = await getDoc(ref);
-    if (snap.exists()) return false;
+    if (snap.exists()) {
+      return { ok: true, created: false };
+    }
     const payload = buildFirestoreReservationPayload(
       { ...reservation, id: safeId },
       authUser,
       true
     );
     await setDoc(ref, payload);
-    return true;
-  } catch {
-    return false;
+    return { ok: true, created: true };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return { ok: false, created: false, error: msg };
   }
+};
+
+export const upsertLegacyReservationToFirestore = async (
+  reservation: Reservation,
+  authUser: User
+): Promise<boolean> => {
+  const res = await upsertLegacyReservationToFirestoreDetailed(reservation, authUser);
+  return res.created;
 };
 
 export const submitStaffRequest = async (authUser: User): Promise<void> => {

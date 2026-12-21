@@ -22,7 +22,7 @@ import {
   approveStaffRequest,
   rejectStaffRequest,
   removeAdminMember,
-  upsertLegacyReservationToFirestore,
+  upsertLegacyReservationToFirestoreDetailed,
   StaffRequestRecord,
   AdminMemberRecord,
 } from '../services/firestoreReservationService';
@@ -64,6 +64,7 @@ interface AdminDashboardProps {
   currentLanguage?: Language;
   firebaseUser?: User | null;
   isFirebaseAdmin?: boolean;
+  firestoreSyncError?: string;
   onGoogleSignInRequest?: () => Promise<void>;
 }
 
@@ -80,6 +81,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   currentLanguage = 'ja',
   firebaseUser = null,
   isFirebaseAdmin = false,
+  firestoreSyncError = '',
   onGoogleSignInRequest,
 }) => {
   const [assignedSpotId, setAssignedSpotId] = useState<string | null>(() =>
@@ -458,22 +460,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const handleMigrateLegacyReservations = async () => {
     if (!firebaseUser || !isFirebaseAdmin) return;
     setIsMigratingLegacy(true);
+    setStaffSyncError('');
     try {
       const legacyList = await storageService.fetchAllReservationsFromServer(staffToken);
       let importedCount = 0;
+      const failedTickets: string[] = [];
       for (const r of legacyList) {
-        const added = await upsertLegacyReservationToFirestore(r, firebaseUser);
-        if (added) importedCount += 1;
+        const res = await upsertLegacyReservationToFirestoreDetailed(r, firebaseUser);
+        if (res.created) importedCount += 1;
+        else if (!res.ok) failedTickets.push(`${r.ticketNumber}: ${res.error || '不明'}`);
       }
-      setSaveToast(
-        importedCount > 0
-          ? `端末・旧サーバーの予約 ${importedCount}件 をクラウドへ取り込みました！`
-          : 'すべての予約がすでにクラウドと同期済みです'
-      );
-      setTimeout(() => setSaveToast(''), 3500);
       onRefresh();
+      if (failedTickets.length > 0) {
+        setStaffSyncError(`一部の旧予約を移行できませんでした (${failedTickets.join(' / ')})`);
+        if (importedCount > 0) {
+          setSaveToast(`旧サーバーの予約 ${importedCount}件 を取り込みました（一部エラーあり）`);
+          setTimeout(() => setSaveToast(''), 3500);
+        }
+      } else {
+        setSaveToast(
+          importedCount > 0
+            ? `端末・旧サーバーの予約 ${importedCount}件 をクラウドへ取り込み、最新同期しました！`
+            : `クラウドから最新データを再取得しました`
+        );
+        setTimeout(() => setSaveToast(''), 3500);
+      }
     } catch {
-      setStaffSyncError('旧データの取り込みに失敗しました。');
+      setStaffSyncError('クラウド同期または旧データの取り込みに失敗しました。');
     } finally {
       setIsMigratingLegacy(false);
     }
@@ -512,10 +525,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      const matchName = res.customerName.toLowerCase().includes(q);
-      const matchTicket = res.ticketNumber.toLowerCase().includes(q);
-      const matchPhone = res.phone.includes(q);
-      if (!matchName && !matchTicket && !matchPhone) {
+      const matchName = (res.customerName || '').toLowerCase().includes(q);
+      const matchTicket = (res.ticketNumber || '').toLowerCase().includes(q);
+      const matchPhone = (res.phone || '').includes(q);
+      const matchEmail = (res.ownerEmail || '').toLowerCase().includes(q);
+      if (!matchName && !matchTicket && !matchPhone && !matchEmail) {
         return false;
       }
     }
@@ -562,9 +576,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             type="button"
             onClick={async () => {
               if (isFirebaseAdmin) {
-                onRefresh();
-                setSaveToast(`クラウドと最新同期中です（計 ${effectiveReservations.length}件）`);
-                setTimeout(() => setSaveToast(''), 2500);
+                await handleMigrateLegacyReservations();
                 return;
               }
               const merged = await storageService.fetchAllReservationsFromServer(staffToken);
@@ -605,6 +617,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {saveToast && (
         <div className="p-3 bg-emerald-100 border border-emerald-300 text-emerald-900 rounded-xl text-xs font-bold text-center animate-bounce">
           {saveToast}
+        </div>
+      )}
+
+      {firestoreSyncError && (
+        <div className="p-3 bg-rose-50 border border-rose-300 text-rose-800 rounded-xl text-xs font-bold">
+          ⚠️ {firestoreSyncError}
         </div>
       )}
 
@@ -692,7 +710,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     全端末リアルタイムクラウド同期中
                   </h2>
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white">
-                    Firestore接続済
+                    Firestore接続済（計 {effectiveReservations.length}件）
                   </span>
                   {pendingRequests.length > 0 && (
                     <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 animate-pulse">
@@ -731,6 +749,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </button>
             </div>
           </div>
+
+          {staffSyncError && (
+            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-800 text-[11px] font-bold">
+              ⚠️ {staffSyncError}
+            </div>
+          )}
 
           {pendingRequests.length > 0 && (
             <div className="bg-white rounded-2xl border border-amber-300 p-3 space-y-2">
@@ -1415,6 +1439,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       {res.selectedOption && (
                         <span className="text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded text-[11px]">
                           {res.selectedOption}
+                        </span>
+                      )}
+                      {res.ownerEmail && (
+                        <span className="text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded text-[10px] font-mono">
+                          {res.ownerEmail}
                         </span>
                       )}
                     </div>

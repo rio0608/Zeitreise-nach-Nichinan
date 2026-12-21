@@ -20,7 +20,9 @@ import {
   upsertUserProfile,
   subscribeMyReservations,
   subscribeAllReservationsForAdmin,
-  upsertLegacyReservationToFirestore,
+  fetchMyReservationsFromServer,
+  fetchAllReservationsForAdminFromServer,
+  upsertLegacyReservationToFirestoreDetailed,
   FirestoreReservation,
 } from './services/firestoreReservationService';
 import { Header } from './components/Header';
@@ -71,6 +73,7 @@ export default function App() {
   const [firestoreReservations, setFirestoreReservations] = useState<FirestoreReservation[] | null>(
     null
   );
+  const [firestoreSyncError, setFirestoreSyncError] = useState<string>('');
   const [currentUser, setCurrentUser] = useState<GoogleUser | null>(null);
   const isStaffSessionRef = useRef<boolean>(false);
   const legacyMigratedUidRef = useRef<string | null>(null);
@@ -294,14 +297,34 @@ export default function App() {
   useEffect(() => {
     if (!firebaseUser) {
       setFirestoreReservations(null);
+      setFirestoreSyncError('');
       return;
     }
 
     if (isFirebaseAdmin) {
-      const unsub = subscribeAllReservationsForAdmin((items) => {
-        setFirestoreReservations(items);
-        setReservations(items);
-      });
+      const unsub = subscribeAllReservationsForAdmin(
+        (items) => {
+          setFirestoreSyncError('');
+          setFirestoreReservations(items);
+          setReservations(items);
+        },
+        (err) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          setFirestoreSyncError(`クラウド予約の読み込みに失敗しました (${msg})`);
+        }
+      );
+
+      // Immediate direct server fetch so UI never waits on a stalled stream
+      void fetchAllReservationsForAdminFromServer()
+        .then((items) => {
+          setFirestoreSyncError('');
+          setFirestoreReservations(items);
+          setReservations(items);
+        })
+        .catch((err) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          setFirestoreSyncError(`クラウド予約の読み込みに失敗しました (${msg})`);
+        });
 
       // One-time silent migration of legacy local/Express reservations (e.g. NCN-6517) into Firestore
       if (legacyMigratedUidRef.current !== firebaseUser.uid) {
@@ -311,11 +334,14 @@ export default function App() {
             const legacy = await storageService.fetchAllReservationsFromServer(staffToken);
             for (const r of legacy) {
               if (r?.id) {
-                await upsertLegacyReservationToFirestore(r, firebaseUser);
+                const res = await upsertLegacyReservationToFirestoreDetailed(r, firebaseUser);
+                if (!res.ok && res.error) {
+                  setFirestoreSyncError(`旧予約のクラウド移行に失敗しました: ${r.ticketNumber} (${res.error})`);
+                }
               }
             }
           } catch {
-            // silent best-effort migration
+            // best-effort migration
           }
         })();
       }
@@ -323,25 +349,79 @@ export default function App() {
       return () => unsub();
     }
 
-    const unsub = subscribeMyReservations(firebaseUser.uid, (items) => {
-      setFirestoreReservations(items);
-      setReservations((prev) => {
-        const byId = new Map<string, Reservation>();
-        prev.forEach((r) => byId.set(r.id, r));
-        items.forEach((r) => byId.set(r.id, r));
-        return Array.from(byId.values());
-      });
-    });
+    const unsub = subscribeMyReservations(
+      firebaseUser.uid,
+      (items) => {
+        setFirestoreSyncError('');
+        setFirestoreReservations(items);
+        setReservations((prev) => {
+          const byId = new Map<string, Reservation>();
+          prev.forEach((r) => byId.set(r.id, r));
+          items.forEach((r) => byId.set(r.id, r));
+          return Array.from(byId.values());
+        });
+      },
+      (err) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        setFirestoreSyncError(`自分の予約の読み込みに失敗しました (${msg})`);
+      }
+    );
 
     return () => unsub();
   }, [firebaseUser, isFirebaseAdmin, staffToken]);
 
-  // Ensure Admin view always opens at the very top of the page
+  const refreshFirestoreReservations = useCallback(async () => {
+    if (!firebaseUser) return;
+    try {
+      if (isFirebaseAdmin) {
+        const items = await fetchAllReservationsForAdminFromServer();
+        setFirestoreSyncError('');
+        setFirestoreReservations(items);
+        setReservations(items);
+      } else {
+        const items = await fetchMyReservationsFromServer(firebaseUser.uid);
+        setFirestoreSyncError('');
+        setFirestoreReservations(items);
+        setReservations((prev) => {
+          const byId = new Map<string, Reservation>();
+          prev.forEach((r) => byId.set(r.id, r));
+          items.forEach((r) => byId.set(r.id, r));
+          return Array.from(byId.values());
+        });
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setFirestoreSyncError(`クラウド予約の再取得に失敗しました (${msg})`);
+    }
+  }, [firebaseUser, isFirebaseAdmin]);
+
+  // Ensure Admin view always opens at the very top and fetch fresh Firestore server data on view switch/focus
   useEffect(() => {
     if (currentView === 'admin') {
       window.scrollTo(0, 0);
     }
-  }, [currentView]);
+    if ((currentView === 'admin' || currentView === 'tickets') && firebaseUser) {
+      void refreshFirestoreReservations();
+    }
+  }, [currentView, firebaseUser, refreshFirestoreReservations]);
+
+  useEffect(() => {
+    if (!firebaseUser) return;
+    const handleFocus = () => {
+      void refreshFirestoreReservations();
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshFirestoreReservations();
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [firebaseUser, refreshFirestoreReservations]);
 
   // Authoritative reservations passed to views (Firestore real-time wins when signed in)
   const effectiveReservations: Reservation[] = (() => {
@@ -380,12 +460,18 @@ export default function App() {
 
   // Handler for booking completed
   const handleBookingCompleted = (newRes: Reservation) => {
+    setFirestoreReservations((prev) => {
+      if (!prev) return [newRes];
+      const exists = prev.some((r) => r.id === newRes.id);
+      return exists ? prev.map((r) => (r.id === newRes.id ? newRes : r)) : [newRes, ...prev];
+    });
     setReservations((prev) => {
       const exists = prev.some((r) => r.id === newRes.id);
       return exists ? prev.map((r) => (r.id === newRes.id ? newRes : r)) : [newRes, ...prev];
     });
     reloadData();
     setCurrentView('tickets');
+    void refreshFirestoreReservations();
   };
 
   const t = UI_TRANSLATIONS[currentLanguage] || UI_TRANSLATIONS.ja;
@@ -524,6 +610,7 @@ export default function App() {
             onBack={() => setCurrentView('home')}
             onBookMore={() => handleGoToBooking()}
             onRefresh={() => {
+              void refreshFirestoreReservations();
               void syncWithServer();
             }}
             currentLanguage={currentLanguage}
@@ -546,11 +633,13 @@ export default function App() {
               setCurrentView('home');
             }}
             onRefresh={() => {
+              void refreshFirestoreReservations();
               void syncWithServer();
             }}
             currentLanguage={currentLanguage}
             firebaseUser={firebaseUser}
             isFirebaseAdmin={isFirebaseAdmin}
+            firestoreSyncError={firestoreSyncError}
             onGoogleSignInRequest={async () => {
               await signInWithRealGoogle();
             }}
