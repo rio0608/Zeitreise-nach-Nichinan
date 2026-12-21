@@ -475,7 +475,7 @@ export const Header: React.FC<HeaderProps> = ({
                             isStaff={currentUser.isStaff}
                             className="w-11 h-11 ring-2 ring-amber-200"
                           />
-                          {!currentUser.isStaff && (
+                          {!currentUser.isStaff && !currentUser.photoURL?.startsWith('https://') && (
                             <button
                               type="button"
                               onClick={() => accountFileInputRef.current?.click()}
@@ -494,10 +494,16 @@ export const Header: React.FC<HeaderProps> = ({
                           <div className="text-[11px] font-medium text-slate-500 truncate">
                             {currentUser.email}
                           </div>
+                          {!currentUser.isStaff && (
+                            <div className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-800">
+                              <Check className="w-2.5 h-2.5" />
+                              <span>Google認証済み</span>
+                            </div>
+                          )}
                         </div>
                       </div>
 
-                      {!currentUser.isStaff && (
+                      {!currentUser.isStaff && !currentUser.photoURL?.startsWith('https://') && (
                         <div className="space-y-1.5">
                           <input
                             ref={accountFileInputRef}

@@ -1,0 +1,292 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Google user profile stored privately per user UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Google account display name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Verified Google account email address."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "Google account profile picture URL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["uid", "name", "email", "createdAt", "updatedAt"]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Authorized staff/admin UID allowed to view and check in all advance reservations.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID granted staff reception access."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Verified email address of the authorized staff member."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Display name of the authorized staff member."
+        },
+        "addedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who approved this member."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when access was granted."
+        }
+      },
+      "required": ["uid", "email", "name", "addedBy", "createdAt"]
+    },
+    "StaffRequest": {
+      "title": "StaffRequest",
+      "description": "Pending request from a signed-in Google user asking an admin to grant reception staff access.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the requester."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Verified email address of the requester."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Display name of the requester."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"],
+          "description": "Approval state of the staff access request."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when request was submitted."
+        }
+      },
+      "required": ["uid", "email", "name", "status", "createdAt"]
+    },
+    "Reservation": {
+      "title": "Reservation",
+      "description": "Advance booking ticket shared across devices and visible to the booking user and authorized reception staff.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique reservation document ID."
+        },
+        "ticketNumber": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 20,
+          "pattern": "^NCN-[0-9]+$",
+          "description": "Human-readable ticket number."
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user who created the reservation."
+        },
+        "ownerEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Email address of the booking account."
+        },
+        "ownerName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Google display name of the booking account."
+        },
+        "ownerPhotoURL": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "Google profile photo URL of the booking account."
+        },
+        "spotId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Target tourist spot identifier."
+        },
+        "spotName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Display name of the tourist spot."
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Representative guest name."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 24,
+          "pattern": "^[0-9+\\-() ]+$",
+          "description": "Guest contact telephone number."
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Reserved visit date in YYYY-MM-DD format."
+        },
+        "slotCategory": {
+          "type": "string",
+          "enum": ["day", "sunset", "night"],
+          "description": "Time-of-day category."
+        },
+        "timeRange": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50,
+          "description": "Reserved time slot label."
+        },
+        "adultCount": {
+          "type": "number",
+          "description": "Number of adult guests (0-500)."
+        },
+        "childCount": {
+          "type": "number",
+          "description": "Number of child guests (0-500)."
+        },
+        "selectedOption": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Summary text of selected plan options."
+        },
+        "selectedOptionsDetail": {
+          "type": "array",
+          "description": "Optional breakdown list of selected options (max 20 items)."
+        },
+        "totalAmount": {
+          "type": "number",
+          "description": "Total price in JPY (0-10000000)."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["credit_card", "paypay", "local_pay"],
+          "description": "Selected payment method."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["valid", "used", "cancelled"],
+          "description": "Current ticket redemption status."
+        },
+        "bookedAt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Localized booking time display string."
+        },
+        "usedAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Localized check-in time display string."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when reservation was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when reservation was last updated."
+        }
+      },
+      "required": [
+        "id",
+        "ticketNumber",
+        "ownerUid",
+        "spotId",
+        "spotName",
+        "customerName",
+        "phone",
+        "date",
+        "slotCategory",
+        "timeRange",
+        "adultCount",
+        "childCount",
+        "totalAmount",
+        "paymentMethod",
+        "status",
+        "bookedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private profile documents owned by each signed-in Google user."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Authorized reception staff and admin UID registry."
+    },
+    "/staffRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/StaffRequest" },
+      "description": "Pending staff access requests awaiting admin approval."
+    },
+    "/reservations/{reservationId}": {
+      "schema": { "$ref": "#/entities/Reservation" },
+      "description": "Advance booking reservations synchronized across all devices and accounts."
+    }
+  }
+}

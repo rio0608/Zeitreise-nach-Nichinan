@@ -11,6 +11,8 @@ import {
 } from '@zxing/library';
 import { Reservation, NichinanSpot } from '../types';
 import { storageService } from '../services/storageService';
+import { auth } from '../lib/firebase';
+import { updateReservationStatusInFirestore } from '../services/firestoreReservationService';
 import {
   Camera,
   X,
@@ -804,6 +806,22 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
       );
       return;
     }
+    const usedAtStr = new Date().toLocaleString('ja-JP');
+    let firestoreUpdated = false;
+    if (auth.currentUser && activeTicket.id) {
+      try {
+        await updateReservationStatusInFirestore(
+          activeTicket.id,
+          'used',
+          selectedPaymentMethod,
+          usedAtStr
+        );
+        firestoreUpdated = true;
+      } catch {
+        // Continue to server fallback for legacy local-only tickets
+      }
+    }
+
     const result = await storageService.checkinQrOnServer(
       activeTicket.id || activeTicket.ticketNumber,
       staffToken,
@@ -811,18 +829,22 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
       selectedPaymentMethod,
       activeTicket
     );
-    if (result.unauthorized) {
+    if (result.unauthorized && !firestoreUpdated) {
       setScanError('スタッフ認証の有効期限が切れました。管理画面から再ログインしてください。');
       return;
     }
-    if (!result.ok || !result.reservation) {
+    if ((!result.ok || !result.reservation) && !firestoreUpdated) {
       setScanError(result.error || '受付・決済の保存に失敗しました。');
       return;
     }
+    const checkedInReservation: Reservation =
+      result.ok && result.reservation
+        ? { ...result.reservation, status: 'used', paymentMethod: selectedPaymentMethod, usedAt: result.reservation.usedAt || usedAtStr }
+        : { ...activeTicket, status: 'used', paymentMethod: selectedPaymentMethod, usedAt: usedAtStr };
     playSuccessChime();
-    setActiveTicket(result.reservation);
+    setActiveTicket(checkedInReservation);
     setModalPhase('paid');
-    onScanSuccess(result.reservation);
+    onScanSuccess(checkedInReservation);
   };
 
   const handleReturnToScanner = () => {

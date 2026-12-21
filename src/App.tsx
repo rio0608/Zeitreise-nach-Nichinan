@@ -3,9 +3,26 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { onAuthStateChanged, User } from 'firebase/auth';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { TimeTheme, OperationInfo, Reservation, NichinanSpot, GoogleUser } from './types';
 import { storageService } from './services/storageService';
+import {
+  auth,
+  db,
+  checkIsBootstrappedAdmin,
+  checkIsFirebaseAdmin,
+  signInWithRealGoogle,
+  signOutRealGoogle,
+} from './lib/firebase';
+import {
+  upsertUserProfile,
+  subscribeMyReservations,
+  subscribeAllReservationsForAdmin,
+  upsertLegacyReservationToFirestore,
+  FirestoreReservation,
+} from './services/firestoreReservationService';
 import { Header } from './components/Header';
 import { HomeView } from './components/HomeView';
 import { BookingView } from './components/BookingView';
@@ -48,22 +65,79 @@ export default function App() {
   const [myReservationIds, setMyReservationIds] = useState<string[]>(storageService.getMyReservationIds());
   const [selectedBookingSpot, setSelectedBookingSpot] = useState<NichinanSpot | null>(null);
 
-  const [currentUser, setCurrentUser] = useState<GoogleUser | null>(() => {
-    try {
-      const saved = localStorage.getItem('nichinan_google_user');
-      if (saved) {
-        const parsed = JSON.parse(saved) as GoogleUser;
-        const cleaned = sanitizeUserAvatar(parsed);
-        if (cleaned.photoURL !== parsed.photoURL) {
-          localStorage.setItem('nichinan_google_user', JSON.stringify(cleaned));
-        }
-        return cleaned;
-      }
-    } catch {}
-    return null;
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState<boolean>(false);
+  const [isFirebaseAdmin, setIsFirebaseAdmin] = useState<boolean>(false);
+  const [firestoreReservations, setFirestoreReservations] = useState<FirestoreReservation[] | null>(
+    null
+  );
+  const [currentUser, setCurrentUser] = useState<GoogleUser | null>(null);
+  const isStaffSessionRef = useRef<boolean>(false);
+  const legacyMigratedUidRef = useRef<string | null>(null);
+
+  const buildGoogleUserFromFirebase = (fbUser: User): GoogleUser => ({
+    uid: fbUser.uid,
+    email: fbUser.email || '',
+    name: fbUser.displayName || fbUser.email?.split('@')[0] || 'ゲスト',
+    photoURL: fbUser.photoURL || '',
+    isStaff: false,
   });
 
+  // Listen to real Firebase Google Auth state
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      setFirebaseUser(fbUser);
+      if (fbUser) {
+        isStaffSessionRef.current = false;
+        const mapped = buildGoogleUserFromFirebase(fbUser);
+        setCurrentUser(mapped);
+        try {
+          localStorage.setItem('nichinan_google_user', JSON.stringify(mapped));
+        } catch {}
+        void upsertUserProfile(fbUser).catch(() => {});
+        const adminFlag = await checkIsFirebaseAdmin(fbUser);
+        setIsFirebaseAdmin(adminFlag);
+      } else {
+        setIsFirebaseAdmin(false);
+        setFirestoreReservations(null);
+        legacyMigratedUidRef.current = null;
+        if (!isStaffSessionRef.current) {
+          setCurrentUser(null);
+          try {
+            localStorage.removeItem('nichinan_google_user');
+          } catch {}
+        }
+      }
+      setAuthReady(true);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Watch /admins/{uid} live so approval by the owner unlocks staff access immediately without reload
+  useEffect(() => {
+    if (!firebaseUser || !firebaseUser.emailVerified) return;
+    if (checkIsBootstrappedAdmin(firebaseUser)) {
+      setIsFirebaseAdmin(true);
+      return;
+    }
+    const unsub = onSnapshot(
+      doc(db, 'admins', firebaseUser.uid),
+      (snap) => {
+        setIsFirebaseAdmin(snap.exists());
+      },
+      () => {
+        setIsFirebaseAdmin(false);
+      }
+    );
+    return () => unsub();
+  }, [firebaseUser]);
+
   const handleLoginSuccess = (user: GoogleUser) => {
+    if (user.isStaff) {
+      isStaffSessionRef.current = true;
+    } else {
+      isStaffSessionRef.current = false;
+    }
     const cleaned = sanitizeUserAvatar(user);
     setCurrentUser(cleaned);
     try {
@@ -79,11 +153,21 @@ export default function App() {
     } catch {}
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    isStaffSessionRef.current = false;
+    setStaffToken(null);
     setCurrentUser(null);
+    setIsFirebaseAdmin(false);
+    setFirestoreReservations(null);
+    setCurrentView('home');
     try {
       localStorage.removeItem('nichinan_google_user');
     } catch {}
+    if (auth.currentUser) {
+      try {
+        await signOutRealGoogle();
+      } catch {}
+    }
   };
 
   // Help guide modal state
@@ -92,7 +176,7 @@ export default function App() {
   // Staff authentication modals (in-memory Bearer token only)
   const [isAdminLoginOpen, setIsAdminLoginOpen] = useState<boolean>(false);
   const [staffToken, setStaffToken] = useState<string | null>(null);
-  const isAdminLoggedIn = Boolean(staffToken);
+  const isAdminLoggedIn = Boolean(staffToken) || isFirebaseAdmin;
   const [isQrScannerOpen, setIsQrScannerOpen] = useState<boolean>(false);
   const [assignedSpotId, setAssignedSpotId] = useState<string | null>(() =>
     storageService.getStaffAssignedSpotId()
@@ -141,30 +225,8 @@ export default function App() {
   }, []);
 
   const syncWithServer = useCallback(async () => {
-    try {
-      const res = await fetch('/api/reservations');
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.reservations)) {
-          setReservations(data.reservations);
-          try {
-            localStorage.setItem('nichinan_trip_reservations_v3', JSON.stringify(data.reservations));
-          } catch {}
-        }
-      }
-    } catch {}
-
-    if (staffToken) {
-      const res = await storageService.fetchStaffReservationsFromServer(staffToken);
-      if (res.unauthorized) {
-        setStaffToken(null);
-        setCurrentView((prev) => (prev === 'admin' ? 'home' : prev));
-        return;
-      }
-      if (res.ok && Array.isArray(res.reservations) && res.reservations.length > 0) {
-        setReservations(res.reservations);
-      }
-    }
+    const merged = await storageService.fetchAllReservationsFromServer(staffToken);
+    setReservations(merged);
     setOperationInfo(storageService.getOperationInfo());
     setSpots(storageService.getSpots());
     setMyReservationIds(storageService.getMyReservationIds());
@@ -228,6 +290,52 @@ export default function App() {
     };
   }, [syncWithServer]);
 
+  // Real-time Firestore subscription: admins receive ALL reservations across all devices/accounts; users receive their own
+  useEffect(() => {
+    if (!firebaseUser) {
+      setFirestoreReservations(null);
+      return;
+    }
+
+    if (isFirebaseAdmin) {
+      const unsub = subscribeAllReservationsForAdmin((items) => {
+        setFirestoreReservations(items);
+        setReservations(items);
+      });
+
+      // One-time silent migration of legacy local/Express reservations (e.g. NCN-6517) into Firestore
+      if (legacyMigratedUidRef.current !== firebaseUser.uid) {
+        legacyMigratedUidRef.current = firebaseUser.uid;
+        void (async () => {
+          try {
+            const legacy = await storageService.fetchAllReservationsFromServer(staffToken);
+            for (const r of legacy) {
+              if (r?.id) {
+                await upsertLegacyReservationToFirestore(r, firebaseUser);
+              }
+            }
+          } catch {
+            // silent best-effort migration
+          }
+        })();
+      }
+
+      return () => unsub();
+    }
+
+    const unsub = subscribeMyReservations(firebaseUser.uid, (items) => {
+      setFirestoreReservations(items);
+      setReservations((prev) => {
+        const byId = new Map<string, Reservation>();
+        prev.forEach((r) => byId.set(r.id, r));
+        items.forEach((r) => byId.set(r.id, r));
+        return Array.from(byId.values());
+      });
+    });
+
+    return () => unsub();
+  }, [firebaseUser, isFirebaseAdmin, staffToken]);
+
   // Ensure Admin view always opens at the very top of the page
   useEffect(() => {
     if (currentView === 'admin') {
@@ -235,9 +343,30 @@ export default function App() {
     }
   }, [currentView]);
 
+  // Authoritative reservations passed to views (Firestore real-time wins when signed in)
+  const effectiveReservations: Reservation[] = (() => {
+    if (isFirebaseAdmin && firestoreReservations !== null) {
+      return firestoreReservations;
+    }
+    if (firestoreReservations !== null) {
+      const byId = new Map<string, Reservation>();
+      reservations.forEach((r) => {
+        if (r?.id) byId.set(r.id, r);
+      });
+      firestoreReservations.forEach((r) => {
+        if (r?.id) byId.set(r.id, r);
+      });
+      return Array.from(byId.values());
+    }
+    return reservations;
+  })();
+
   // Filter user's own active (unredeemed) tickets so QR-scanned / checked-in tickets are hidden from My Tickets
-  const myReservations = reservations.filter(
-    (r) => myReservationIds.includes(r.id) && r.status === 'valid'
+  const myReservations = effectiveReservations.filter(
+    (r) =>
+      r.status === 'valid' &&
+      (myReservationIds.includes(r.id) ||
+        (firebaseUser && r.ownerUid === firebaseUser.uid))
   );
 
   // Handler for booking navigation
@@ -251,12 +380,27 @@ export default function App() {
 
   // Handler for booking completed
   const handleBookingCompleted = (newRes: Reservation) => {
+    setReservations((prev) => {
+      const exists = prev.some((r) => r.id === newRes.id);
+      return exists ? prev.map((r) => (r.id === newRes.id ? newRes : r)) : [newRes, ...prev];
+    });
     reloadData();
     setCurrentView('tickets');
   };
 
   const t = UI_TRANSLATIONS[currentLanguage] || UI_TRANSLATIONS.ja;
   const av = getAppViewT(currentLanguage);
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-gradient-to-b from-amber-100 via-yellow-50 to-orange-100 flex items-center justify-center p-6">
+        <div className="flex flex-col items-center gap-3 text-amber-950">
+          <div className="w-10 h-10 rounded-full border-4 border-amber-300 border-t-orange-500 animate-spin" />
+          <p className="text-xs font-bold">ログイン状態を確認しています…</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!currentUser) {
     return (
@@ -389,7 +533,7 @@ export default function App() {
         {/* VIEW 4: Admin / Staff Dashboard */}
         {currentView === 'admin' && (
           <AdminDashboard
-            reservations={reservations}
+            reservations={effectiveReservations}
             spots={spots}
             staffToken={staffToken}
             assignedSpotId={assignedSpotId}
@@ -398,12 +542,18 @@ export default function App() {
             onOpenScanner={() => setIsQrScannerOpen(true)}
             onLogout={() => {
               setStaffToken(null);
+              isStaffSessionRef.current = false;
               setCurrentView('home');
             }}
             onRefresh={() => {
               void syncWithServer();
             }}
             currentLanguage={currentLanguage}
+            firebaseUser={firebaseUser}
+            isFirebaseAdmin={isFirebaseAdmin}
+            onGoogleSignInRequest={async () => {
+              await signInWithRealGoogle();
+            }}
           />
         )}
 
@@ -476,7 +626,7 @@ export default function App() {
         onScanSuccess={() => {
           void syncWithServer();
         }}
-        reservations={reservations}
+        reservations={effectiveReservations}
         spots={spots}
         staffToken={staffToken}
         assignedSpotId={assignedSpotId}

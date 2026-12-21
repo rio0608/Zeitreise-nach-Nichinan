@@ -14,6 +14,65 @@ const SPOTS_STORAGE_KEY = 'nichinan_trip_spots_v2';
 const FAVORITES_STORAGE_KEY = 'nichinan_trip_favorites_v1';
 const SPOT_STATUS_OVERRIDES_KEY = 'nichinan_trip_spot_status_overrides_v1';
 const STAFF_ASSIGNED_SPOT_KEY = 'nichinan_staff_assigned_spot_v2';
+const DELETED_RESERVATIONS_KEY = 'nichinan_deleted_reservations_v1';
+
+const getLocalDeletedIds = (): string[] => {
+  try {
+    const raw = localStorage.getItem(DELETED_RESERVATIONS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((v): v is string => typeof v === 'string');
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return [];
+};
+
+const addLocalDeletedIds = (ids: string[]): Set<string> => {
+  const merged = new Set([...getLocalDeletedIds(), ...ids]);
+  try {
+    localStorage.setItem(DELETED_RESERVATIONS_KEY, JSON.stringify(Array.from(merged).slice(-500)));
+  } catch {
+    // ignore
+  }
+  return merged;
+};
+
+const mergeReservationsList = (
+  serverList: Reservation[],
+  localList: Reservation[],
+  deletedIds: Set<string>
+): { merged: Reservation[]; missingOnServer: Reservation[] } => {
+  const byId = new Map<string, Reservation>();
+  const serverIds = new Set<string>();
+
+  for (const srv of serverList) {
+    if (!srv?.id || deletedIds.has(srv.id)) continue;
+    serverIds.add(srv.id);
+    byId.set(srv.id, srv);
+  }
+
+  const missingOnServer: Reservation[] = [];
+  for (const loc of localList) {
+    if (!loc?.id || deletedIds.has(loc.id)) continue;
+    if (!serverIds.has(loc.id)) {
+      byId.set(loc.id, loc);
+      missingOnServer.push(loc);
+    } else {
+      const srv = byId.get(loc.id)!;
+      if (srv.status === 'valid' && loc.status === 'used') {
+        byId.set(loc.id, { ...srv, status: 'used', usedAt: loc.usedAt || srv.usedAt });
+      }
+    }
+  }
+
+  return { merged: Array.from(byId.values()), missingOnServer };
+};
+
+let isResyncingMissing = false;
 
 export const storageService = {
   getOperationInfo(): OperationInfo {
@@ -213,6 +272,7 @@ export const storageService = {
     const updatedList = list.filter((res) => res.id !== id && res.ticketNumber !== id);
     const myIds = this.getMyReservationIds();
     const updatedMyIds = myIds.filter((myId) => myId !== id);
+    addLocalDeletedIds([id]);
 
     try {
       localStorage.setItem(RESERVATIONS_STORAGE_KEY, JSON.stringify(updatedList));
@@ -258,17 +318,56 @@ export const storageService = {
     return saved;
   },
 
-  async fetchAllReservationsFromServer(): Promise<Reservation[]> {
+  async fetchAllReservationsFromServer(staffToken?: string | null): Promise<Reservation[]> {
     try {
-      const res = await fetch('/api/reservations');
+      const headers: Record<string, string> = {};
+      if (staffToken) {
+        headers.Authorization = `Bearer ${staffToken}`;
+      }
+      const res = await fetch(`/api/reservations?_t=${Date.now()}`, {
+        cache: 'no-store',
+        headers,
+      });
       if (res.ok) {
-        const data = (await res.json()) as { reservations?: Reservation[] };
+        const data = (await res.json()) as {
+          reservations?: Reservation[];
+          deletedIds?: string[];
+        };
         if (Array.isArray(data.reservations)) {
+          const deletedSet = addLocalDeletedIds(
+            Array.isArray(data.deletedIds) ? data.deletedIds : []
+          );
+          const localList = this.getAllReservations();
+          const { merged, missingOnServer } = mergeReservationsList(
+            data.reservations,
+            localList,
+            deletedSet
+          );
+
           try {
-            localStorage.setItem(RESERVATIONS_STORAGE_KEY, JSON.stringify(data.reservations));
+            localStorage.setItem(RESERVATIONS_STORAGE_KEY, JSON.stringify(merged));
             window.dispatchEvent(new CustomEvent('nichinan_data_update'));
           } catch {}
-          return data.reservations;
+
+          // If the server restarted and lost local-only reservations, re-sync them idempotently
+          if (missingOnServer.length > 0 && !isResyncingMissing) {
+            isResyncingMissing = true;
+            void (async () => {
+              try {
+                for (const item of missingOnServer.slice(0, 20)) {
+                  await fetch('/api/reservations', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ...item, preserveId: true }),
+                  }).catch(() => {});
+                }
+              } finally {
+                isResyncingMissing = false;
+              }
+            })();
+          }
+
+          return merged;
         }
       }
     } catch {}
@@ -282,7 +381,8 @@ export const storageService = {
       return { ok: false, unauthorized: true, reservations: [] };
     }
     try {
-      const res = await fetch('/api/reservations', {
+      const res = await fetch(`/api/reservations?_t=${Date.now()}`, {
+        cache: 'no-store',
         headers: { Authorization: `Bearer ${staffToken}` },
       });
       if (res.status === 401) {
@@ -291,15 +391,26 @@ export const storageService = {
       if (!res.ok) {
         return { ok: false, reservations: this.getAllReservations() };
       }
-      const data = (await res.json()) as { reservations?: Reservation[] };
+      const data = (await res.json()) as {
+        reservations?: Reservation[];
+        deletedIds?: string[];
+      };
       if (Array.isArray(data.reservations)) {
+        const deletedSet = addLocalDeletedIds(
+          Array.isArray(data.deletedIds) ? data.deletedIds : []
+        );
+        const { merged } = mergeReservationsList(
+          data.reservations,
+          this.getAllReservations(),
+          deletedSet
+        );
         try {
-          localStorage.setItem(RESERVATIONS_STORAGE_KEY, JSON.stringify(data.reservations));
+          localStorage.setItem(RESERVATIONS_STORAGE_KEY, JSON.stringify(merged));
           window.dispatchEvent(new CustomEvent('nichinan_data_update'));
         } catch {
           // ignore
         }
-        return { ok: true, reservations: data.reservations };
+        return { ok: true, reservations: merged };
       }
       return { ok: false, reservations: this.getAllReservations() };
     } catch {
@@ -348,7 +459,8 @@ export const storageService = {
     status: 'valid' | 'used' | 'cancelled',
     staffToken: string | null,
     assignedSpotId?: string | null,
-    paymentMethod?: Reservation['paymentMethod']
+    paymentMethod?: Reservation['paymentMethod'],
+    allowCrossSpot: boolean = false
   ): Promise<{
     ok: boolean;
     unauthorized?: boolean;
@@ -369,6 +481,7 @@ export const storageService = {
           status,
           assignedSpotId: assignedSpotId || undefined,
           paymentMethod,
+          allowCrossSpot,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {

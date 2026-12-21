@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Reservation, SlotCategory, NichinanSpot } from '../types';
 import { storageService } from '../services/storageService';
+import { auth } from '../lib/firebase';
+import { createReservationInFirestore } from '../services/firestoreReservationService';
 import {
   Calendar,
   Clock,
@@ -739,7 +741,20 @@ export const BookingView: React.FC<BookingViewProps> = ({
         bookedAt: bookedAtStr,
       };
 
-      const savedReservation = await storageService.createReservationOnServer(newReservation);
+      let savedReservation: Reservation = newReservation;
+      if (auth.currentUser) {
+        const fsSaved = await createReservationInFirestore(newReservation, auth.currentUser);
+        savedReservation = fsSaved;
+        storageService.addReservation(fsSaved);
+        // Best-effort mirror to local Express server so legacy endpoints stay consistent
+        void storageService
+          .createReservationOnServer({ ...fsSaved, preserveId: true } as Reservation & {
+            preserveId?: boolean;
+          })
+          .catch(() => {});
+      } else {
+        savedReservation = await storageService.createReservationOnServer(newReservation);
+      }
       onBookingCompleted(savedReservation);
     } catch (err) {
       const msg =

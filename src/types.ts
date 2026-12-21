@@ -124,6 +124,10 @@ export interface Reservation {
   status: 'valid' | 'used' | 'cancelled';
   bookedAt: string;
   usedAt?: string;
+  ownerUid?: string;
+  ownerEmail?: string;
+  ownerName?: string;
+  ownerPhotoURL?: string;
 }
 
 export type StartLocationId =

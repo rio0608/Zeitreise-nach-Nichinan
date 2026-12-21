@@ -13,12 +13,16 @@ const SESSION_SECRET =
 const DATA_DIR = path.resolve(process.cwd(), '.data');
 const STAFF_AUTH_FILE = path.resolve(DATA_DIR, 'staff-auth.json');
 const RESERVATIONS_FILE = path.resolve(DATA_DIR, 'reservations.json');
+const DELETED_RESERVATIONS_FILE = path.resolve(DATA_DIR, 'deleted-reservations.json');
 
 if (!STAFF_AUTH_FILE.startsWith(DATA_DIR + path.sep)) {
   throw new Error('Invalid staff auth storage path');
 }
 if (!RESERVATIONS_FILE.startsWith(DATA_DIR + path.sep)) {
   throw new Error('Invalid reservations storage path');
+}
+if (!DELETED_RESERVATIONS_FILE.startsWith(DATA_DIR + path.sep)) {
+  throw new Error('Invalid deleted reservations storage path');
 }
 
 interface ReservationOptionDetail {
@@ -390,6 +394,42 @@ const loadReservations = (): StoredReservation[] => {
 const saveReservations = (nextList: StoredReservation[]): void => {
   reservationsCache = nextList;
   writeReservationsAtomic(nextList);
+};
+
+const loadDeletedReservationIds = (): string[] => {
+  try {
+    if (fs.existsSync(DELETED_RESERVATIONS_FILE)) {
+      const raw = fs.readFileSync(DELETED_RESERVATIONS_FILE, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((v): v is string => typeof v === 'string').slice(-500);
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return [];
+};
+
+const recordDeletedReservationId = (id: string): void => {
+  if (!id) return;
+  const current = new Set(loadDeletedReservationIds());
+  current.add(id);
+  const next = Array.from(current).slice(-500);
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tempFile = path.resolve(
+      DATA_DIR,
+      `deleted-reservations.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`
+    );
+    if (!tempFile.startsWith(DATA_DIR + path.sep)) {
+      return;
+    }
+    fs.writeFileSync(tempFile, JSON.stringify(next, null, 2), { mode: 0o600 });
+    fs.renameSync(tempFile, DELETED_RESERVATIONS_FILE);
+  } catch {
+    // ignore
+  }
 };
 
 const broadcastReservationsChanged = (): void => {
@@ -766,14 +806,21 @@ async function startServer() {
   });
 
   app.get('/api/reservations', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
     const spotIdFilter =
       typeof req.query.spotId === 'string' ? req.query.spotId.trim() : '';
     const all = loadReservations();
     const list = spotIdFilter ? all.filter((r) => r.spotId === spotIdFilter) : all;
-    res.json({ reservations: list });
+    const deletedIds = loadDeletedReservationIds();
+    res.json({ reservations: list, deletedIds });
   });
 
   app.post('/api/reservations/lookup', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
     const idsRaw = req.body?.ids;
     if (!Array.isArray(idsRaw)) {
       res.status(400).json({ error: 'ids array is required' });
@@ -805,7 +852,50 @@ async function startServer() {
         return;
       }
 
+      const rawBody = req.body as Record<string, unknown>;
       const existing = loadReservations();
+      const deletedSet = new Set(loadDeletedReservationIds());
+
+      if (rawBody.preserveId === true && typeof rawBody.id === 'string') {
+        const candidateId = rawBody.id.trim();
+        if (/^NCN-\d{8}-[A-Za-z0-9]{4,24}$/.test(candidateId)) {
+          if (deletedSet.has(candidateId)) {
+            res.status(200).json({ deleted: true, reservation: null });
+            return;
+          }
+          const already = existing.find((r) => r.id === candidateId);
+          if (already) {
+            res.status(200).json({ reservation: already });
+            return;
+          }
+          const rawTicket =
+            typeof rawBody.ticketNumber === 'string' &&
+            /^NCN-[0-9]{4,6}$/.test(rawBody.ticketNumber.trim()) &&
+            !existing.some((r) => r.ticketNumber === rawBody.ticketNumber!.toString().trim())
+              ? rawBody.ticketNumber.trim()
+              : generateUniqueTicketNumber(existing);
+          const preservedStatus =
+            rawBody.status === 'used' || rawBody.status === 'cancelled' ? rawBody.status : 'valid';
+          const preservedUsedAt =
+            typeof rawBody.usedAt === 'string' && rawBody.usedAt.trim()
+              ? rawBody.usedAt.trim().slice(0, 64)
+              : undefined;
+
+          const restoredReservation: StoredReservation = {
+            id: candidateId,
+            ticketNumber: rawTicket,
+            ...validated.data,
+            status: preservedStatus,
+            usedAt: preservedUsedAt,
+          };
+
+          saveReservations([restoredReservation, ...existing]);
+          broadcastReservationsChanged();
+          res.status(201).json({ reservation: restoredReservation });
+          return;
+        }
+      }
+
       const dateCompact = validated.data.date.replace(/-/g, '');
       const id = `NCN-${dateCompact}-${crypto.randomBytes(6).toString('hex')}`;
       const ticketNumber = generateUniqueTicketNumber(existing);
@@ -833,7 +923,7 @@ async function startServer() {
         return;
       }
 
-      const { status, assignedSpotId, paymentMethod } = req.body ?? {};
+      const { status, assignedSpotId, paymentMethod, allowCrossSpot } = req.body ?? {};
       if (status !== 'valid' && status !== 'used' && status !== 'cancelled') {
         res.status(400).json({ error: 'ステータス値が不正です。' });
         return;
@@ -857,10 +947,12 @@ async function startServer() {
 
       const tokenSpotId = (req as AuthenticatedStaffRequest).staffPayload?.spotId || null;
       const effectiveSpotLock =
-        tokenSpotId ||
-        (typeof assignedSpotId === 'string' && assignedSpotId.trim().length > 0
-          ? assignedSpotId.trim()
-          : null);
+        allowCrossSpot === true
+          ? null
+          : tokenSpotId ||
+            (typeof assignedSpotId === 'string' && assignedSpotId.trim().length > 0
+              ? assignedSpotId.trim()
+              : null);
       const target = list[idx];
       if (effectiveSpotLock && target.spotId !== effectiveSpotLock) {
         res.status(403).json({
@@ -1004,6 +1096,7 @@ async function startServer() {
 
       const list = loadReservations();
       const filtered = list.filter((r) => r.id !== targetId);
+      recordDeletedReservationId(targetId);
       if (filtered.length !== list.length) {
         saveReservations(filtered);
         broadcastReservationsChanged();

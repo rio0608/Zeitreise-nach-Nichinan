@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import type { User } from 'firebase/auth';
 import {
   Reservation,
   NichinanSpot,
@@ -8,6 +9,23 @@ import {
 } from '../types';
 import { storageService } from '../services/storageService';
 import { fetchSpotOperatingStatus } from '../services/operatingStatusService';
+import {
+  BOOTSTRAPPED_ADMIN_EMAIL,
+  signInWithRealGoogle,
+} from '../lib/firebase';
+import {
+  updateReservationStatusInFirestore,
+  submitStaffRequest,
+  subscribeMyStaffRequest,
+  subscribePendingStaffRequests,
+  subscribeAdminMembers,
+  approveStaffRequest,
+  rejectStaffRequest,
+  removeAdminMember,
+  upsertLegacyReservationToFirestore,
+  StaffRequestRecord,
+  AdminMemberRecord,
+} from '../services/firestoreReservationService';
 import {
   ShieldCheck,
   Camera,
@@ -22,6 +40,13 @@ import {
   Store,
   Ban,
   Check,
+  Cloud,
+  UserPlus,
+  UserCheck,
+  UserX,
+  Trash2,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { Language, getLocalizedSpot, getSpotTranslation } from '../i18n/translations';
 import { getAppViewT, fmt } from '../i18n/appViewTranslations';
@@ -37,6 +62,9 @@ interface AdminDashboardProps {
   onLogout: () => void;
   onRefresh: () => void;
   currentLanguage?: Language;
+  firebaseUser?: User | null;
+  isFirebaseAdmin?: boolean;
+  onGoogleSignInRequest?: () => Promise<void>;
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
@@ -50,6 +78,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onLogout,
   onRefresh,
   currentLanguage = 'ja',
+  firebaseUser = null,
+  isFirebaseAdmin = false,
+  onGoogleSignInRequest,
 }) => {
   const [assignedSpotId, setAssignedSpotId] = useState<string | null>(() =>
     propAssignedSpotId !== undefined ? propAssignedSpotId : storageService.getStaffAssignedSpotId()
@@ -59,6 +90,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [saveToast, setSaveToast] = useState<string>('');
   const [selectedSpotFilter, setSelectedSpotFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+
+  // Firebase cloud sync & staff permission states
+  const [myStaffRequest, setMyStaffRequest] = useState<StaffRequestRecord | null>(null);
+  const [pendingRequests, setPendingRequests] = useState<StaffRequestRecord[]>([]);
+  const [adminMembers, setAdminMembers] = useState<AdminMemberRecord[]>([]);
+  const [isStaffPanelExpanded, setIsStaffPanelExpanded] = useState<boolean>(false);
+  const [isSubmittingStaffReq, setIsSubmittingStaffReq] = useState<boolean>(false);
+  const [isGoogleConnecting, setIsGoogleConnecting] = useState<boolean>(false);
+  const [isMigratingLegacy, setIsMigratingLegacy] = useState<boolean>(false);
+  const [staffSyncError, setStaffSyncError] = useState<string>('');
 
   useEffect(() => {
     if (propAssignedSpotId !== undefined) {
@@ -71,6 +112,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   });
 
   useEffect(() => {
+    if (isFirebaseAdmin) {
+      setLiveReservations(reservations);
+      return;
+    }
     if (reservations.length > 0) {
       setLiveReservations((prev) => {
         const byId = new Map<string, Reservation>();
@@ -79,7 +124,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         return Array.from(byId.values());
       });
     }
-  }, [reservations]);
+  }, [reservations, isFirebaseAdmin]);
+
+  useEffect(() => {
+    if (!firebaseUser) {
+      setMyStaffRequest(null);
+      setPendingRequests([]);
+      setAdminMembers([]);
+      return;
+    }
+
+    if (isFirebaseAdmin) {
+      const unsubPending = subscribePendingStaffRequests((reqs) => setPendingRequests(reqs));
+      const unsubAdmins = subscribeAdminMembers((members) => setAdminMembers(members));
+      return () => {
+        unsubPending();
+        unsubAdmins();
+      };
+    } else {
+      const unsubMine = subscribeMyStaffRequest(firebaseUser.uid, (req) => setMyStaffRequest(req));
+      return () => unsubMine();
+    }
+  }, [firebaseUser, isFirebaseAdmin]);
 
   const [currentPassword, setCurrentPassword] = useState<string>('');
   const [newPassword, setNewPassword] = useState<string>('');
@@ -114,42 +180,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   useEffect(() => {
     window.scrollTo(0, 0);
     onRefresh();
-    const fetchAllReservationsFromServer = async () => {
-      try {
-        const res = await fetch('/api/reservations');
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data.reservations)) {
-            setLiveReservations(data.reservations);
-            try {
-              localStorage.setItem('nichinan_trip_reservations_v3', JSON.stringify(data.reservations));
-              window.dispatchEvent(new CustomEvent('nichinan_data_update'));
-            } catch {}
-          }
-        }
-      } catch {}
-    };
-    void fetchAllReservationsFromServer();
 
-    // Auto-poll server reservations every 2 seconds for real-time multi-account/device sync
-    const pollInterval = setInterval(async () => {
-      try {
-        const res = await fetch('/api/reservations');
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data.reservations)) {
-            setLiveReservations(data.reservations);
-            try {
-              localStorage.setItem('nichinan_trip_reservations_v3', JSON.stringify(data.reservations));
-            } catch {}
-          }
-        }
-      } catch {}
-    }, 2000);
+    if (isFirebaseAdmin) {
+      return;
+    }
+
+    const syncAll = async () => {
+      const merged = await storageService.fetchAllReservationsFromServer(staffToken);
+      setLiveReservations(merged);
+    };
+    void syncAll();
+
+    // Auto-poll server reservations every 3 seconds when not using real-time Firestore
+    const pollInterval = setInterval(() => {
+      void syncAll();
+    }, 3000);
 
     return () => clearInterval(pollInterval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [staffToken, isFirebaseAdmin]);
 
   useEffect(() => {
     setPwError('');
@@ -325,17 +374,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const managedSpots = assignedSpot ? [assignedSpot] : [];
 
   const handleMarkAsUsed = async (reservationId: string) => {
+    const usedAtStr = new Date().toLocaleString('ja-JP');
+    let firestoreOk = false;
+
+    if (firebaseUser && isFirebaseAdmin) {
+      try {
+        await updateReservationStatusInFirestore(reservationId, 'used', undefined, usedAtStr);
+        firestoreOk = true;
+      } catch (err) {
+        console.error('Firestore status update failed:', err);
+      }
+    }
+
     const result = await storageService.updateReservationStatusOnServer(
       reservationId,
       'used',
       staffToken,
-      assignedSpotId
+      assignedSpotId,
+      undefined,
+      true
     );
-    if (result.unauthorized) {
+    if (result.unauthorized && !firestoreOk) {
       onLogout();
       return;
     }
-    if (!result.ok) {
+    if (!result.ok && !firestoreOk) {
       setSaveToast(`⚠️ ${result.error || '受付処理に失敗しました'}`);
       setTimeout(() => setSaveToast(''), 3500);
       return;
@@ -343,7 +406,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setLiveReservations((prev) =>
       prev.map((r) =>
         r.id === reservationId
-          ? { ...r, status: 'used', usedAt: new Date().toLocaleString('ja-JP') }
+          ? { ...r, status: 'used', usedAt: usedAtStr }
           : r
       )
     );
@@ -352,8 +415,91 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setTimeout(() => setSaveToast(''), 2500);
   };
 
-  // Use live directly fetched server reservations as primary data source
-  const effectiveReservations = liveReservations.length > 0 ? liveReservations : reservations;
+  const handleConnectGoogle = async () => {
+    setStaffSyncError('');
+    setIsGoogleConnecting(true);
+    try {
+      if (onGoogleSignInRequest) {
+        await onGoogleSignInRequest();
+      } else {
+        await signInWithRealGoogle();
+      }
+      setSaveToast('Googleアカウントと連携しました。最新予約を同期中です…');
+      setTimeout(() => setSaveToast(''), 3000);
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+        setStaffSyncError(
+          code === 'auth/popup-blocked'
+            ? 'ポップアップがブロックされました。ブラウザのポップアップ許可をオンにして再度お試しください。'
+            : 'Googleログインに失敗しました。もう一度お試しください。'
+        );
+      }
+    } finally {
+      setIsGoogleConnecting(false);
+    }
+  };
+
+  const handleSubmitStaffRequest = async () => {
+    if (!firebaseUser) return;
+    setStaffSyncError('');
+    setIsSubmittingStaffReq(true);
+    try {
+      await submitStaffRequest(firebaseUser);
+      setSaveToast('スタッフ権限の申請を送信しました。管理者の承認をお待ちください。');
+      setTimeout(() => setSaveToast(''), 3500);
+    } catch {
+      setStaffSyncError('申請の送信に失敗しました。しばらくしてから再度お試しください。');
+    } finally {
+      setIsSubmittingStaffReq(false);
+    }
+  };
+
+  const handleMigrateLegacyReservations = async () => {
+    if (!firebaseUser || !isFirebaseAdmin) return;
+    setIsMigratingLegacy(true);
+    try {
+      const legacyList = await storageService.fetchAllReservationsFromServer(staffToken);
+      let importedCount = 0;
+      for (const r of legacyList) {
+        const added = await upsertLegacyReservationToFirestore(r, firebaseUser);
+        if (added) importedCount += 1;
+      }
+      setSaveToast(
+        importedCount > 0
+          ? `端末・旧サーバーの予約 ${importedCount}件 をクラウドへ取り込みました！`
+          : 'すべての予約がすでにクラウドと同期済みです'
+      );
+      setTimeout(() => setSaveToast(''), 3500);
+      onRefresh();
+    } catch {
+      setStaffSyncError('旧データの取り込みに失敗しました。');
+    } finally {
+      setIsMigratingLegacy(false);
+    }
+  };
+
+  // Merge reservations so Firestore real-time state (passed via props when admin) is authoritative
+  const effectiveReservations = (() => {
+    const byId = new Map<string, Reservation>();
+    if (isFirebaseAdmin) {
+      // Authoritative real-time Firestore list
+      for (const r of reservations) {
+        if (r?.id) byId.set(r.id, r);
+      }
+      return Array.from(byId.values());
+    }
+    for (const r of storageService.getAllReservations()) {
+      if (r?.id) byId.set(r.id, r);
+    }
+    for (const r of liveReservations) {
+      if (r?.id) byId.set(r.id, r);
+    }
+    for (const r of reservations) {
+      if (r?.id) byId.set(r.id, r);
+    }
+    return Array.from(byId.values());
+  })();
 
   // Filter reservations
   const filteredReservations = effectiveReservations.filter((res) => {
@@ -415,9 +561,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <button
             type="button"
             onClick={async () => {
-              await storageService.fetchAllReservationsFromServer();
+              if (isFirebaseAdmin) {
+                onRefresh();
+                setSaveToast(`クラウドと最新同期中です（計 ${effectiveReservations.length}件）`);
+                setTimeout(() => setSaveToast(''), 2500);
+                return;
+              }
+              const merged = await storageService.fetchAllReservationsFromServer(staffToken);
+              setLiveReservations(merged);
               onRefresh();
-              setSaveToast('すべての予約データを同期しました');
+              setSaveToast(`すべての予約データを同期しました（計 ${merged.length}件）`);
               setTimeout(() => setSaveToast(''), 2500);
             }}
             className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs shadow-md transition-all cursor-pointer"
@@ -453,6 +606,220 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <div className="p-3 bg-emerald-100 border border-emerald-300 text-emerald-900 rounded-xl text-xs font-bold text-center animate-bounce">
           {saveToast}
         </div>
+      )}
+
+      {/* Real-Time Cloud Sync & Staff Access Card */}
+      {!firebaseUser ? (
+        <section className="bg-amber-50 border-2 border-amber-300 rounded-3xl p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-amber-400 text-slate-950 flex items-center justify-center shrink-0">
+              <Cloud className="w-5 h-5" />
+            </div>
+            <div className="space-y-0.5">
+              <h2 className="text-xs sm:text-sm font-extrabold text-amber-950">
+                全端末・他アカウントの事前予約を表示するにはGoogleログインが必要です
+              </h2>
+              <p className="text-[11px] text-amber-900 leading-relaxed">
+                パソコンとスマホ（QRコード）間で予約をリアルタイム共有するため、管理者または承認済みスタッフのGoogleアカウントでログインしてください。
+              </p>
+              {staffSyncError && (
+                <p className="text-[11px] text-rose-700 font-bold pt-1">{staffSyncError}</p>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={isGoogleConnecting}
+            onClick={() => void handleConnectGoogle()}
+            className="px-4 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-bold shadow-md transition-colors cursor-pointer shrink-0 flex items-center justify-center gap-2"
+          >
+            <Cloud className="w-4 h-4 text-amber-300" />
+            <span>{isGoogleConnecting ? '接続中...' : 'Googleでログインして全端末同期'}</span>
+          </button>
+        </section>
+      ) : !isFirebaseAdmin ? (
+        <section className="bg-sky-50 border-2 border-sky-300 rounded-3xl p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-sky-600 text-white flex items-center justify-center shrink-0">
+              <UserPlus className="w-5 h-5" />
+            </div>
+            <div className="space-y-1">
+              <h2 className="text-xs sm:text-sm font-extrabold text-sky-950">
+                スタッフ閲覧権限がまだ付与されていません
+              </h2>
+              <p className="text-[11px] text-sky-900 leading-relaxed">
+                ログイン中: <strong>{firebaseUser.email}</strong>
+                <br />
+                他アカウントのお客様の予約を表示するには、管理者（{BOOTSTRAPPED_ADMIN_EMAIL}）からの承認が必要です。
+              </p>
+              {myStaffRequest?.status === 'pending' && (
+                <p className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold">
+                  承認待ちです（管理者が「承認」を押すと自動で全予約が表示されます）
+                </p>
+              )}
+              {myStaffRequest?.status === 'rejected' && (
+                <p className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[11px] font-bold">
+                  前回の申請は見送られました（必要な場合は再度申請できます）
+                </p>
+              )}
+              {staffSyncError && (
+                <p className="text-[11px] text-rose-700 font-bold">{staffSyncError}</p>
+              )}
+            </div>
+          </div>
+          {myStaffRequest?.status !== 'pending' && (
+            <button
+              type="button"
+              disabled={isSubmittingStaffReq}
+              onClick={() => void handleSubmitStaffRequest()}
+              className="px-4 py-2.5 rounded-2xl bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white text-xs font-bold shadow-md transition-colors cursor-pointer shrink-0 flex items-center justify-center gap-1.5"
+            >
+              <UserPlus className="w-4 h-4" />
+              <span>{isSubmittingStaffReq ? '送信中...' : 'スタッフ権限を申請する'}</span>
+            </button>
+          )}
+        </section>
+      ) : (
+        <section className="bg-emerald-50/90 border border-emerald-300 rounded-3xl p-4 sm:p-5 shadow-xs space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                <Cloud className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-xs sm:text-sm font-extrabold text-emerald-950">
+                    全端末リアルタイムクラウド同期中
+                  </h2>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white">
+                    Firestore接続済
+                  </span>
+                  {pendingRequests.length > 0 && (
+                    <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 animate-pulse">
+                      承認待ち {pendingRequests.length}件
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-emerald-900">
+                  別アカウント・PC・スマホ（QRコード）の事前予約が即座に反映されます（{firebaseUser.email}）
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={isMigratingLegacy}
+                onClick={() => void handleMigrateLegacyReservations()}
+                className="px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-900 text-[11px] font-bold cursor-pointer transition-colors disabled:opacity-60"
+                title="移行前の旧サーバーに保存されている予約があればクラウドへ取り込みます"
+              >
+                {isMigratingLegacy ? '取込中...' : '旧予約を同期取込'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsStaffPanelExpanded((prev) => !prev)}
+                className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold cursor-pointer transition-colors flex items-center gap-1"
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>スタッフ権限 ({adminMembers.length + 1}名)</span>
+                {isStaffPanelExpanded ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          {pendingRequests.length > 0 && (
+            <div className="bg-white rounded-2xl border border-amber-300 p-3 space-y-2">
+              <p className="text-[11px] font-extrabold text-amber-950">
+                スタッフ権限の承認待ちリクエスト
+              </p>
+              {pendingRequests.map((req) => (
+                <div
+                  key={req.uid}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900 truncate">{req.name}</p>
+                    <p className="text-[11px] text-slate-600 truncate">{req.email}</p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await approveStaffRequest(req, firebaseUser.uid);
+                        setSaveToast(`${req.name} さんをスタッフとして承認しました`);
+                        setTimeout(() => setSaveToast(''), 3000);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer flex items-center gap-1"
+                    >
+                      <UserCheck className="w-3.5 h-3.5" />
+                      <span>承認</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await rejectStaffRequest(req.uid);
+                        setSaveToast(`${req.name} さんの申請を見送りました`);
+                        setTimeout(() => setSaveToast(''), 2500);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-rose-100 hover:text-rose-800 text-slate-700 text-xs font-bold cursor-pointer flex items-center gap-1"
+                    >
+                      <UserX className="w-3.5 h-3.5" />
+                      <span>却下</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {isStaffPanelExpanded && (
+            <div className="bg-white rounded-2xl border border-emerald-200 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-emerald-50 border border-emerald-200">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-slate-900 truncate">オーナー管理者</p>
+                  <p className="text-[11px] text-slate-600 truncate">{BOOTSTRAPPED_ADMIN_EMAIL}</p>
+                </div>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white shrink-0">
+                  固定管理者
+                </span>
+              </div>
+              {adminMembers.length === 0 ? (
+                <p className="text-[11px] text-slate-500 text-center py-1">
+                  追加承認されたスタッフアカウントはまだありません。別のGoogleアカウントから受付管理画面を開いて申請すると、ここでワンタップ承認できます。
+                </p>
+              ) : (
+                adminMembers.map((m) => (
+                  <div
+                    key={m.uid}
+                    className="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-900 truncate">{m.name}</p>
+                      <p className="text-[11px] text-slate-600 truncate">{m.email}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await removeAdminMember(m.uid);
+                        setSaveToast(`${m.name} さんのスタッフ権限を解除しました`);
+                        setTimeout(() => setSaveToast(''), 2500);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-rose-700 text-[11px] font-bold cursor-pointer flex items-center gap-1 shrink-0"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>解除</span>
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </section>
       )}
 
       {/* Spot Registration & Assignment Section (自観光スポット登録・受付管理) */}
@@ -884,7 +1251,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 }`}
               >
                 {filterMode === 'all' && <Check className="w-3.5 h-3.5" />}
-                <span>すべての事前予約を表示 ({reservations.length}件)</span>
+                <span>すべての事前予約を表示 ({effectiveReservations.length}件)</span>
               </button>
               <button
                 type="button"

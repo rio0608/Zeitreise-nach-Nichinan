@@ -1,0 +1,234 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedEmail() && (
+        request.auth.token.email == '6051_2024_06508@g.miyazaki-c.ed.jp' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // UserProfile validator
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 254
+        && isValidOptionalString(data, 'photoURL', 2048)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // AdminMember validator
+    function isValidAdminMember(data, adminId) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'addedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'name', 'addedBy', 'createdAt'])
+        && data.uid is string && data.uid == adminId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 254
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.addedBy is string && data.addedBy == request.auth.uid && isValidId(data.addedBy)
+        && data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    // StaffRequest validator
+    function isValidStaffRequest(data, requestId) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'status', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'name', 'status', 'createdAt'])
+        && data.uid is string && data.uid == requestId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 254
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.status is string && data.status in ['pending', 'approved', 'rejected']
+        && data.createdAt is timestamp;
+    }
+
+    // Optional array guard for selectedOptionsDetail
+    function isValidOptionsDetail(data) {
+      return !('selectedOptionsDetail' in data) || (
+        data.selectedOptionsDetail is list
+        && data.selectedOptionsDetail.size() <= 20
+        && (
+          data.selectedOptionsDetail.size() == 0
+          || (
+            data.selectedOptionsDetail[0] is map
+            && data.selectedOptionsDetail[0].keys().hasOnly(['name', 'unitPrice', 'count', 'subtotal'])
+          )
+        )
+      );
+    }
+
+    // Reservation validator (no resource/diff calls so safe for create and update)
+    function isValidReservation(data, reservationId) {
+      return data.keys().hasAll([
+          'id', 'ticketNumber', 'ownerUid', 'spotId', 'spotName',
+          'customerName', 'phone', 'date', 'slotCategory', 'timeRange',
+          'adultCount', 'childCount', 'totalAmount', 'paymentMethod',
+          'status', 'bookedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ticketNumber', 'ownerUid', 'ownerEmail', 'ownerName', 'ownerPhotoURL',
+          'spotId', 'spotName', 'customerName', 'phone', 'date', 'slotCategory',
+          'timeRange', 'adultCount', 'childCount', 'selectedOption',
+          'selectedOptionsDetail', 'totalAmount', 'paymentMethod', 'status',
+          'bookedAt', 'usedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == reservationId && data.id.size() >= 4 && data.id.size() <= 64 && isValidId(data.id)
+        && data.ticketNumber is string && data.ticketNumber.size() >= 5 && data.ticketNumber.size() <= 20 && data.ticketNumber.matches('^NCN-[0-9]+$')
+        && data.ownerUid is string && isValidId(data.ownerUid)
+        && isValidOptionalString(data, 'ownerEmail', 254)
+        && isValidOptionalString(data, 'ownerName', 100)
+        && isValidOptionalString(data, 'ownerPhotoURL', 2048)
+        && data.spotId is string && data.spotId.size() >= 1 && data.spotId.size() <= 80 && isValidId(data.spotId)
+        && data.spotName is string && data.spotName.size() >= 1 && data.spotName.size() <= 160
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24 && data.phone.matches('^[0-9+\\-() ]+$')
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.slotCategory is string && data.slotCategory in ['day', 'sunset', 'night']
+        && data.timeRange is string && data.timeRange.size() >= 1 && data.timeRange.size() <= 50
+        && data.adultCount is int && data.adultCount >= 0 && data.adultCount <= 500
+        && data.childCount is int && data.childCount >= 0 && data.childCount <= 500
+        && (data.adultCount + data.childCount) >= 1
+        && (data.adultCount + data.childCount) <= 500
+        && (data.spotId != 'spot-sunmesse' || (data.adultCount + data.childCount) >= 15)
+        && isValidOptionalString(data, 'selectedOption', 500)
+        && isValidOptionsDetail(data)
+        && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 10000000
+        && data.paymentMethod is string && data.paymentMethod in ['credit_card', 'paypay', 'local_pay']
+        && data.status is string && data.status in ['valid', 'used', 'cancelled']
+        && data.bookedAt is string && data.bookedAt.size() >= 1 && data.bookedAt.size() <= 64
+        && isValidOptionalString(data, 'usedAt', 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // /users/{userId}
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedEmail()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedEmail()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && isOwner(userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'photoURL', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // /admins/{adminId}
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(adminId)
+        && isValidAdminMember(incoming(), adminId);
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // /staffRequests/{requestId}
+    match /staffRequests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (isOwner(requestId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedEmail()
+        && isValidId(requestId)
+        && isOwner(requestId)
+        && isValidStaffRequest(incoming(), requestId)
+        && incoming().email == request.auth.token.email
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(requestId)
+        && isValidStaffRequest(incoming(), requestId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().name == existing().name
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isAdmin() && isValidId(requestId);
+    }
+
+    // /reservations/{reservationId}
+    match /reservations/{reservationId} {
+      allow get: if isSignedIn()
+        && isValidId(reservationId)
+        && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn()
+        && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedEmail()
+        && isValidId(reservationId)
+        && isValidReservation(incoming(), reservationId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().status == 'valid'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedEmail()
+        && isValidId(reservationId)
+        && isValidReservation(incoming(), reservationId)
+        && incoming().id == existing().id
+        && incoming().ticketNumber == existing().ticketNumber
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().spotId == existing().spotId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'usedAt', 'paymentMethod', 'updatedAt'])
+          ) ||
+          (
+            existing().ownerUid == request.auth.uid
+            && existing().status == 'valid'
+            && incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerifiedEmail()
+        && isValidId(reservationId)
+        && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+  }
+}

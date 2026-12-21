@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Reservation } from '../types';
 import { DigitalTicketCard } from './DigitalTicketCard';
 import { storageService } from '../services/storageService';
+import { auth } from '../lib/firebase';
+import { deleteReservationInFirestore } from '../services/firestoreReservationService';
 import { ChevronLeft, Ticket, X, PlusCircle, Trash2, AlertTriangle } from 'lucide-react';
 import QRCode from 'qrcode';
 import { Language, getSpotTranslation } from '../i18n/translations';
@@ -77,6 +79,13 @@ export const TicketView: React.FC<TicketViewProps> = ({
   const handleConfirmDelete = async () => {
     if (!confirmDeleteTarget) return;
     const deletedId = confirmDeleteTarget.id;
+    if (auth.currentUser) {
+      try {
+        await deleteReservationInFirestore(deletedId);
+      } catch {
+        // Legacy local-only reservation or already deleted in Firestore
+      }
+    }
     await storageService.deleteReservationOnServer(deletedId);
     if (fullscreenQr?.id === deletedId) {
       setFullscreenQr(null);

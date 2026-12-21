@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import {
   ShieldCheck,
   Sparkles,
@@ -7,20 +7,12 @@ import {
   MapPin,
   Heart,
   Sun,
-  Camera,
-  RotateCcw,
   AlertCircle,
+  Loader2,
 } from 'lucide-react';
 import { Language, UI_TRANSLATIONS } from '../i18n/translations';
 import { GoogleUser } from '../types';
-import { AccountAvatar } from './AccountAvatar';
-import {
-  readLastSavedProfile,
-  readSavedProfileForEmail,
-  saveAccountProfile,
-  getStableAccountUid,
-  resizeImageFileToAvatarDataUrl,
-} from '../utils/accountAvatar';
+import { signInWithRealGoogle } from '../lib/firebase';
 import nichinanMascotIcon from '../assets/images/nichinan_yuruchara_icon_1794187068875.jpg';
 
 interface UserLoginScreenProps {
@@ -34,121 +26,50 @@ export const UserLoginScreen: React.FC<UserLoginScreenProps> = ({
   onOpenAdminModal,
   currentLanguage = 'ja',
 }) => {
-  const initialSaved = readLastSavedProfile();
   const [isSigningIn, setIsSigningIn] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
-  const [accountEmail, setAccountEmail] = useState<string>(initialSaved?.email || '');
-  const [accountName, setAccountName] = useState<string>(initialSaved?.name || '');
-  const [avatarUrl, setAvatarUrl] = useState<string>(initialSaved?.photoURL || '');
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const t = UI_TRANSLATIONS[currentLanguage] || UI_TRANSLATIONS.ja;
 
-  const handleEmailChange = (nextEmail: string) => {
-    setAccountEmail(nextEmail);
+  const handleGoogleSignIn = async () => {
     setErrorMessage('');
-    const matched = readSavedProfileForEmail(nextEmail);
-    if (matched) {
-      if (!accountName.trim() || accountName === initialSaved?.name) {
-        setAccountName(matched.name);
-      }
-      setAvatarUrl(matched.photoURL || '');
-    }
-  };
-
-  const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setErrorMessage(
-        currentLanguage === 'ja'
-          ? '画像ファイル（PNG / JPG など）を選択してください。'
-          : 'Please choose an image file (PNG, JPG, etc.).'
-      );
-      return;
-    }
-    try {
-      const dataUrl = await resizeImageFileToAvatarDataUrl(file, 128);
-      setAvatarUrl(dataUrl);
-      setErrorMessage('');
-    } catch {
-      setErrorMessage(
-        currentLanguage === 'ja'
-          ? '画像の読み込みに失敗しました。別の画像でお試しください。'
-          : 'Failed to load image. Please try another file.'
-      );
-    }
-  };
-
-  const handleGoogleSignIn = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMessage('');
-
-    const emailTrimmed = accountEmail.trim();
-    const nameTrimmed = accountName.trim();
-
-    if (!nameTrimmed || !emailTrimmed) {
-      setErrorMessage(
-        currentLanguage === 'ja'
-          ? 'お名前とメールアドレスを入力してください。'
-          : 'Please enter your name and email address.'
-      );
-      return;
-    }
-
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-    if (!emailRegex.test(emailTrimmed) || emailTrimmed.length < 6) {
-      setErrorMessage(
-        currentLanguage === 'ja'
-          ? '有効なメールアドレス（例: user@gmail.com）を入力してください。'
-          : 'Please enter a valid email address (e.g. user@gmail.com).'
-      );
-      return;
-    }
-
     setIsSigningIn(true);
     try {
-      const res = await fetch('/api/auth/verify-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: emailTrimmed }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data?.ok) {
+      const fbUser = await signInWithRealGoogle();
+      const realUser: GoogleUser = {
+        uid: fbUser.uid,
+        email: fbUser.email || '',
+        name: fbUser.displayName || fbUser.email?.split('@')[0] || 'ゲスト',
+        photoURL: fbUser.photoURL || '',
+      };
+      onLoginSuccess(realUser);
+    } catch (err: unknown) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         setErrorMessage(
-          data?.error ||
-            (currentLanguage === 'ja'
-              ? 'このメールアドレスは確認できませんでした。実在するアカウントを入力してください。'
-              : 'Could not verify this email address. Please enter an existing account.')
+          currentLanguage === 'ja'
+            ? 'ログインがキャンセルされました。もう一度ボタンを押してお試しください。'
+            : 'Sign-in was cancelled. Please try again.'
         );
-        setIsSigningIn(false);
-        return;
+      } else if (code === 'auth/popup-blocked') {
+        setErrorMessage(
+          currentLanguage === 'ja'
+            ? 'ポップアップがブロックされました。ブラウザのポップアップ許可をオンにして再度お試しください。'
+            : 'Pop-up was blocked. Please allow pop-ups in your browser and try again.'
+        );
+      } else {
+        setErrorMessage(
+          currentLanguage === 'ja'
+            ? 'Googleログインに失敗しました。通信環境をご確認のうえ再度お試しください。'
+            : 'Google Sign-In failed. Please check your connection and try again.'
+        );
       }
-    } catch {
-      setErrorMessage(
-        currentLanguage === 'ja'
-          ? 'メールアドレスの実在確認に失敗しました。通信環境を確認のうえ再度お試しください。'
-          : 'Failed to verify email address. Please check your connection and try again.'
-      );
+    } finally {
       setIsSigningIn(false);
-      return;
     }
-
-    saveAccountProfile({
-      name: nameTrimmed,
-      email: emailTrimmed,
-      photoURL: avatarUrl,
-    });
-
-    const newUser: GoogleUser = {
-      uid: getStableAccountUid(emailTrimmed),
-      email: emailTrimmed,
-      name: nameTrimmed,
-      photoURL: avatarUrl,
-    };
-    setIsSigningIn(false);
-    onLoginSuccess(newUser);
   };
 
   return (
@@ -169,11 +90,11 @@ export const UserLoginScreen: React.FC<UserLoginScreenProps> = ({
         <Heart className="w-7 h-7 fill-amber-300 text-amber-400 drop-shadow" />
       </div>
 
-      <div className="max-w-md w-full bg-white/95 backdrop-blur-xl rounded-[32px] p-6 sm:p-8 border-2 border-amber-200/90 shadow-2xl shadow-amber-500/15 relative z-10 space-y-5 animate-fade-in text-center">
+      <div className="max-w-md w-full bg-white/95 backdrop-blur-xl rounded-[32px] p-6 sm:p-8 border-2 border-amber-200/90 shadow-2xl shadow-amber-500/15 relative z-10 space-y-6 animate-fade-in text-center">
         {/* Mascot & Brand Header */}
         <div className="space-y-3">
           <div className="relative inline-block">
-            <div className="w-22 h-22 sm:w-24 sm:h-24 rounded-3xl bg-gradient-to-br from-amber-300 to-yellow-300 p-1.5 shadow-xl mx-auto border-3 border-white ring-4 ring-amber-300/60 overflow-hidden transform hover:scale-105 transition-transform duration-300">
+            <div className="w-24 h-24 rounded-3xl bg-gradient-to-br from-amber-300 to-yellow-300 p-1.5 shadow-xl mx-auto border-3 border-white ring-4 ring-amber-300/60 overflow-hidden transform hover:scale-105 transition-transform duration-300">
               <img
                 src={nichinanMascotIcon}
                 alt="Nichinan Mascot"
@@ -194,31 +115,31 @@ export const UserLoginScreen: React.FC<UserLoginScreenProps> = ({
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 font-['M_PLUS_Rounded_1c']">
               {t.brandTitle}
             </h1>
-            <p className="text-xs text-amber-900/80 font-bold mt-1.5 leading-relaxed">
+            <p className="text-xs text-amber-900/80 font-bold mt-1.5 leading-relaxed whitespace-pre-line">
               {currentLanguage === 'ja'
-                ? 'はじめての方もお気軽に！お名前とメールアドレスで\n事前予約やモデルコースをいつでも楽しめます♪'
-                : 'Welcome to Nichinan! Sign in with your name & email to start your journey.'}
+                ? 'Googleアカウントで安全にログイン！\n事前予約・QRチケット・履歴をどの端末でも確認できます♪'
+                : 'Sign in securely with Google to manage bookings, QR tickets, and model courses across all devices.'}
             </p>
           </div>
         </div>
 
-        {/* Features preview (Cute rounded cards) */}
+        {/* Features preview */}
         <div className="grid grid-cols-3 gap-2 py-1 text-center">
-          <div className="p-2.5 rounded-2xl bg-gradient-to-b from-amber-50 to-yellow-50/60 border border-amber-200/90 space-y-1 shadow-2xs hover:bg-amber-100/50 transition-colors">
+          <div className="p-2.5 rounded-2xl bg-gradient-to-b from-amber-50 to-yellow-50/60 border border-amber-200/90 space-y-1 shadow-2xs">
             <div className="w-7 h-7 mx-auto rounded-full bg-amber-400/20 flex items-center justify-center text-amber-600">
               <Ticket className="w-4 h-4" />
             </div>
             <div className="font-extrabold text-xs text-slate-900">かんたん予約</div>
-            <div className="text-amber-800 text-[10px] font-medium">スマホで事前予約</div>
+            <div className="text-amber-800 text-[10px] font-medium">リアルタイム同期</div>
           </div>
-          <div className="p-2.5 rounded-2xl bg-gradient-to-b from-amber-50 to-yellow-50/60 border border-amber-200/90 space-y-1 shadow-2xs hover:bg-amber-100/50 transition-colors">
+          <div className="p-2.5 rounded-2xl bg-gradient-to-b from-amber-50 to-yellow-50/60 border border-amber-200/90 space-y-1 shadow-2xs">
             <div className="w-7 h-7 mx-auto rounded-full bg-emerald-400/20 flex items-center justify-center text-emerald-600">
               <CheckCircle2 className="w-4 h-4" />
             </div>
-            <div className="font-extrabold text-xs text-slate-900">過去の履歴</div>
-            <div className="text-amber-800 text-[10px] font-medium">いつでも確認OK</div>
+            <div className="font-extrabold text-xs text-slate-900">本人確認OK</div>
+            <div className="text-amber-800 text-[10px] font-medium">実在アカウントのみ</div>
           </div>
-          <div className="p-2.5 rounded-2xl bg-gradient-to-b from-amber-50 to-yellow-50/60 border border-amber-200/90 space-y-1 shadow-2xs hover:bg-amber-100/50 transition-colors">
+          <div className="p-2.5 rounded-2xl bg-gradient-to-b from-amber-50 to-yellow-50/60 border border-amber-200/90 space-y-1 shadow-2xs">
             <div className="w-7 h-7 mx-auto rounded-full bg-orange-400/20 flex items-center justify-center text-orange-600">
               <MapPin className="w-4 h-4" />
             </div>
@@ -227,120 +148,54 @@ export const UserLoginScreen: React.FC<UserLoginScreenProps> = ({
           </div>
         </div>
 
-        {/* Account Preview + Input Form */}
-        <form onSubmit={handleGoogleSignIn} className="space-y-3.5 text-left pt-1">
-          {/* Live account icon preview & custom upload */}
-          <div className="flex items-center gap-3 p-3 rounded-2xl bg-amber-50/80 border border-amber-200">
-            <div className="relative shrink-0">
-              <AccountAvatar
-                name={accountName}
-                email={accountEmail}
-                photoURL={avatarUrl}
-                className="w-12 h-12 shadow-sm ring-2 ring-amber-200"
-              />
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-amber-500 hover:bg-amber-600 text-white border-2 border-white flex items-center justify-center shadow-xs cursor-pointer transition-colors"
-                title="アイコン画像を選択"
-                aria-label="アイコン画像を選択"
-              >
-                <Camera className="w-3 h-3" />
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleAvatarFileChange}
-                className="hidden"
-              />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-xs font-black text-slate-900 truncate">
-                {accountName.trim() || 'お名前を入力してください'}
-              </div>
-              <div className="text-[11px] font-medium text-amber-900/75 truncate">
-                {accountEmail.trim() || 'ログイン後に表示されるアカウント'}
-              </div>
-              <div className="flex items-center gap-2 mt-1">
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="text-[10px] font-bold text-orange-700 hover:underline cursor-pointer"
-                >
-                  アイコン画像を設定
-                </button>
-                {avatarUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setAvatarUrl('')}
-                    className="text-[10px] font-bold text-slate-500 hover:text-slate-800 flex items-center gap-0.5 cursor-pointer"
-                  >
-                    <RotateCcw className="w-2.5 h-2.5" />
-                    <span>イニシャルに戻す</span>
-                  </button>
-                )}
-              </div>
-            </div>
+        {/* Error Alert */}
+        {errorMessage && (
+          <div className="flex items-start gap-2 p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold text-left">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{errorMessage}</span>
           </div>
+        )}
 
-          {errorMessage && (
-            <div className="flex items-start gap-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{errorMessage}</span>
-            </div>
-          )}
-
-          <div>
-            <label className="text-xs font-black text-slate-800 flex items-center justify-between mb-1">
-              <span>お名前（表示名）</span>
-              <span className="text-[10px] bg-rose-100 text-rose-700 px-1.5 py-0.2 rounded font-bold">必須</span>
-            </label>
-            <input
-              type="text"
-              required
-              value={accountName}
-              onChange={(e) => {
-                setAccountName(e.target.value);
-                setErrorMessage('');
-              }}
-              className="w-full px-4 py-2.5 rounded-2xl bg-amber-50/60 border-2 border-amber-200 text-sm font-bold text-slate-900 placeholder:text-amber-800/40 focus:outline-none focus:ring-3 focus:ring-amber-400/40 focus:bg-white focus:border-amber-400 transition-all shadow-inner"
-              placeholder={currentLanguage === 'ja' ? '例：日南 太郎' : 'e.g. Taro Nichinan'}
-            />
-          </div>
-
-          <div>
-            <label className="text-xs font-black text-slate-800 flex items-center justify-between mb-1">
-              <span>メールアドレス</span>
-              <span className="text-[10px] bg-rose-100 text-rose-700 px-1.5 py-0.2 rounded font-bold">必須</span>
-            </label>
-            <input
-              type="email"
-              required
-              value={accountEmail}
-              onChange={(e) => handleEmailChange(e.target.value)}
-              className="w-full px-4 py-2.5 rounded-2xl bg-amber-50/60 border-2 border-amber-200 text-sm font-bold text-slate-900 placeholder:text-amber-800/40 focus:outline-none focus:ring-3 focus:ring-amber-400/40 focus:bg-white focus:border-amber-400 transition-all shadow-inner"
-              placeholder={currentLanguage === 'ja' ? '例：user@gmail.com' : 'e.g. user@gmail.com'}
-            />
-          </div>
-
+        {/* Official Google Sign-In Button */}
+        <div className="space-y-2.5 pt-1">
           <button
             id="btn-google-signin"
-            type="submit"
+            type="button"
             disabled={isSigningIn}
-            className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-400 hover:from-amber-500 hover:via-yellow-500 hover:to-orange-500 text-slate-950 font-black text-sm shadow-xl shadow-amber-400/30 transition-all flex items-center justify-center gap-3 cursor-pointer group active:scale-95 disabled:opacity-70 mt-2 border-2 border-white ring-2 ring-amber-300/80"
+            onClick={() => void handleGoogleSignIn()}
+            className="w-full py-4 px-6 rounded-2xl bg-white hover:bg-amber-50 text-slate-900 font-black text-sm shadow-xl shadow-amber-400/25 transition-all flex items-center justify-center gap-3 cursor-pointer active:scale-95 disabled:opacity-70 border-2 border-amber-300 ring-2 ring-yellow-200/70"
           >
-            <AccountAvatar
-              name={accountName}
-              email={accountEmail}
-              photoURL={avatarUrl}
-              className="w-7 h-7"
-            />
+            {isSigningIn ? (
+              <Loader2 className="w-5 h-5 animate-spin text-amber-600 shrink-0" />
+            ) : (
+              <svg className="w-5 h-5 shrink-0" viewBox="0 0 48 48" aria-hidden="true">
+                <path
+                  fill="#EA4335"
+                  d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+                />
+                <path
+                  fill="#4285F4"
+                  d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+                />
+              </svg>
+            )}
             <span className="text-base font-extrabold tracking-wide">
-              {isSigningIn ? 'メールアドレスを確認中...' : 'このアカウントでログイン ✨'}
+              {isSigningIn ? 'Googleアカウントを確認中...' : 'Googleでログイン'}
             </span>
           </button>
-        </form>
+
+          <p className="text-[11px] font-bold text-amber-900/70">
+            実在するGoogleアカウントの名前とアイコンが自動で反映されます
+          </p>
+        </div>
 
         {/* Footer Admin Link */}
         <div className="pt-3 border-t border-amber-200/80 flex items-center justify-between text-xs text-amber-900/80">
